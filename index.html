@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Weihnachtliches Bruch-Würfelspiel</title>
+<style>
+:root{--bg:#f6f1e7;--panel:#fff;--panel2:#f3f4f8;--text:#1b1f2a;--muted:#667085;--border:#d6dae3;--accent:#b4232a;--sel:#4f46e5;--pine:#14532d;--gold:#e0a100;
+--A:#4f86e8;--Al:#c9d7f5;--B:#efa63a;--Bl:#f8dfb5;--red:#c62828;--ok:#15803d;--bad:#b91c1c;
+--dz1:#22a447;--dn1:#2563eb;--dz2:#f5c518;--dn2:#dc2626;--k:#c2410c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}
+body{-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+header{display:flex;align-items:center;gap:12px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0;display:flex;gap:8px;align-items:center}
+.steps{display:flex;gap:6px;margin-left:12px;flex-wrap:wrap}
+.steps span{border:1px solid var(--border);border-radius:999px;padding:4px 12px;font-size:14px;color:var(--muted);background:var(--panel)}
+.steps span.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.steps span.done{color:var(--text)}
+.sp{flex:1}
+#stats{font-size:14px;color:var(--muted);text-align:right;line-height:1.3}
+.icon{border:1px solid var(--border);background:var(--panel2);border-radius:10px;width:42px;height:42px;font-size:20px}
+main{max-width:1200px;margin:0 auto;padding:18px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:18px 22px}
+.lead{font-size:20px;margin:0 0 14px;line-height:1.4}
+.btn{border:1px solid var(--border);background:var(--panel2);border-radius:12px;padding:12px 20px;font-size:19px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.center{display:flex;justify-content:center}
+/* Brüche */
+.fr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.1;margin:0 .12em;font-variant-numeric:tabular-nums;font-weight:700}
+.fr .nu{border-bottom:.08em solid currentColor;padding:0 .2em .04em;white-space:nowrap}
+.fr .de{padding:.04em .2em 0;white-space:nowrap}
+.mixed{display:inline-flex;align-items:center;gap:.08em;font-weight:700}
+.op{font-weight:800;margin:0 .25em}
+.red{color:var(--red)}
+.k{color:var(--k);font-weight:800}
+/* Würfel-Eingabe */
+.taskin{display:flex;align-items:center;justify-content:center;gap:34px;margin:6px 0 18px}
+.fcol{display:flex;flex-direction:column;align-items:center;gap:8px}
+.fcol .bar{width:120px;height:7px;background:var(--text);border-radius:4px}
+.die{width:104px;height:104px;border-radius:20px;border:3px solid rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:800;color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.18);position:relative;transition:transform .1s}
+.die.light{color:#1b1f2a}
+.die.empty{opacity:.45}
+.die.sel{outline:5px solid var(--sel);outline-offset:5px;transform:scale(1.06);opacity:1}
+.die small{position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.die.top small{bottom:auto;top:-24px}
+.fcol{padding:26px 0}
+.plus{font-size:64px;font-weight:800;color:var(--muted)}
+.pad{display:grid;grid-template-columns:repeat(5,86px);gap:10px;justify-content:center;margin-top:22px}
+.pad button{height:70px;border-radius:14px;border:1px solid var(--border);background:var(--panel2);font-size:30px;font-weight:700}
+.pad button:active{background:var(--accent);color:#fff}
+.pad button.wide{grid-column:span 2;font-size:20px}
+.msg{margin:16px auto 0;max-width:720px;border-radius:12px;padding:12px 16px;font-size:18px;line-height:1.45;text-align:center}
+.msg.warn{background:#fff4d6;border:1px solid #f1c75b}
+.msg.good{background:color-mix(in srgb,var(--ok) 13%,#fff);border:1px solid color-mix(in srgb,var(--ok) 45%,#fff)}
+.msg.bad{background:color-mix(in srgb,var(--bad) 10%,#fff);border:1px solid color-mix(in srgb,var(--bad) 40%,#fff)}
+.msg .btn{margin-top:10px;font-size:17px;padding:8px 14px}
+.actions{display:flex;justify-content:center;gap:12px;margin-top:22px;flex-wrap:wrap}
+/* Ergebnis-Eingabe */
+.reswrap{display:flex;align-items:center;justify-content:center;gap:22px;font-size:58px;flex-wrap:wrap;margin:6px 0 6px}
+.slot{min-width:96px;height:78px;border-radius:14px;border:3px solid var(--border);background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:800;padding:0 10px;font-variant-numeric:tabular-nums}
+.slot.sel{border-color:var(--sel);background:color-mix(in srgb,var(--sel) 10%,#fff)}
+.slot.opt{border-style:dashed;min-width:80px}
+.slot .ph{color:#aab0bd;font-size:22px;font-weight:600}
+.resfr{display:flex;flex-direction:column;align-items:center;gap:8px}
+.resfr .bar{width:100%;min-width:110px;height:6px;background:var(--text);border-radius:3px}
+.lbl{font-size:13px;color:var(--muted);text-align:center;font-weight:600}
+.reshelp{font-size:16px;color:var(--muted);text-align:center;margin-top:6px}
+.slot.okm{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,#fff)}
+.slot.badm{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,#fff)}
+.slot.warnm{border-color:#e0a100;background:#fff7dc}
+.midk{display:flex;align-items:center;justify-content:center;gap:14px;font-size:26px;font-weight:600;margin:0 0 6px}
+.reswrap.mid{font-size:50px;gap:10px}
+.reswrap.mid .slot{min-width:84px;height:68px;font-size:40px}
+.slot.pop{animation:pop .9s ease-out 2}
+@keyframes pop{0%{box-shadow:0 0 0 0 rgba(21,128,61,.75)}100%{box-shadow:0 0 0 16px rgba(21,128,61,0)}}
+.slot.blink{animation:blink .45s ease-in-out 6}
+@keyframes blink{0%,100%{background:#dcfce7;color:var(--text)}50%{background:#22c55e;color:#fff;box-shadow:0 0 18px 4px rgba(34,197,94,.7)}}
+.slot.okm{box-shadow:0 0 10px 1px rgba(21,128,61,.35)}
+.msg.info{background:#fff1e6;border:1px solid #f5b98a}
+.work{display:flex;flex-direction:column;align-items:center;gap:6px}
+.workl{display:flex;flex-direction:column;align-items:center;min-width:0}
+.pad.side{grid-template-columns:repeat(3,70px);margin:0;flex:none}
+.pad.side button{height:62px;font-size:26px}
+.midrow{display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap;justify-content:center}
+.plusop{font-size:46px;margin-top:52px}
+.grp{display:grid;grid-template-columns:auto auto auto;column-gap:4px;row-gap:10px;align-items:center;justify-items:center}
+.grp .op,.resgrid .op{font-size:46px}
+.gfr{font-size:46px}
+.arrows{display:flex;flex-direction:column;align-items:center;line-height:1}
+.pic{align-self:start}
+.phsq{border:3px dashed var(--border);border-radius:4px;display:flex;align-items:center;justify-content:center;color:#aab0bd;font-size:26px;font-weight:700}
+.resgrid .slot.opt{min-width:64px}
+.grp .slot,.resgrid .slot{min-width:80px;height:64px;font-size:38px}
+.mixin{display:flex;align-items:center;gap:6px}
+.resgrid.c2{column-gap:7px}
+.resgrid.c3{column-gap:5px}
+.resgrid.c3 .slot{min-width:60px;height:58px;font-size:32px;padding:0 6px}
+.resgrid.c3 .slot.opt{min-width:48px}
+.resgrid.c3 .gfr,.resgrid.c3 .op{font-size:38px}
+.resgrid.c3 .resfr .bar{min-width:70px}
+.newf{animation:slidein .5s ease-out}
+@keyframes slidein{from{opacity:0;transform:translateX(-14px)}}
+.resgrid{display:grid;grid-template-columns:repeat(9,auto);column-gap:10px;row-gap:12px;align-items:center;justify-items:center}
+.restask{font-size:22px;color:var(--muted);margin-bottom:8px}
+.restask .fr{font-size:26px;color:var(--text)}
+.work .pad.res{margin-top:8px}
+.work .pad.res button{height:58px}
+.pad.res{grid-template-columns:repeat(6,78px)}
+/* Kärtchen */
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media (max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}}
+.card{background:var(--panel);border:2px dashed #9aa1b2;border-radius:14px;padding:12px 12px 16px;min-height:330px;display:flex;flex-direction:column}
+.card.hidden{border-style:dashed;background:var(--panel2);align-items:center;justify-content:center;color:var(--muted);font-size:18px;cursor:pointer}
+.card.hidden .q{font-size:46px;opacity:.5}
+.ch{display:flex;align-items:center;gap:8px;font-weight:700;color:#5b6170;font-size:16px;margin-bottom:8px;line-height:1.2}
+.ch b{width:28px;height:28px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:16px}
+.c1 b{background:#4b5563}.c2 b{background:#16a34a}.c3 b{background:#dc2626}.c4 b{background:#8b5cf6}
+.pair{display:flex;justify-content:space-around;align-items:flex-start;gap:6px;flex:1}
+.pair .opx{font-size:34px;font-weight:800;align-self:flex-start;margin-top:28px}
+.fv{display:flex;flex-direction:column;align-items:center;gap:10px}
+.fv .big{font-size:36px}
+.sqs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:190px}
+.pic .sqs{max-width:190px}
+.slot.fixed{border-style:solid;background:var(--panel2);color:var(--muted)}
+.slot.fixed.auto{color:var(--text);border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,#fff)}
+.card .txt{font-size:16px;line-height:1.5}
+.tip{color:var(--ok);font-weight:700;text-align:center;font-size:16px;margin:4px 0}
+.calc{font-size:26px;text-align:center;margin:6px 0;line-height:1.4}
+.calcsm{font-size:17px;text-align:center;margin:4px 0;line-height:1.5}
+.mults{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:6px 0}
+.mults span{border:1px solid var(--border);border-radius:8px;padding:2px 8px;font-size:16px;font-weight:600;background:var(--panel2)}
+.mults span.y{background:color-mix(in srgb,var(--ok) 16%,#fff);border-color:var(--ok);color:var(--ok)}
+.mults span.n{color:#9aa1b2;text-decoration:line-through}
+.exp{display:flex;align-items:center;justify-content:center;gap:4px;font-size:26px;margin-top:10px;flex-wrap:wrap}
+.own{margin-top:auto;padding-top:10px;font-size:15px;text-align:center;color:var(--muted)}
+.own .fr{font-size:20px}
+.res4{display:flex;align-items:center;justify-content:center;gap:6px;font-size:36px;flex-wrap:wrap}
+.note{font-size:14px;color:var(--muted);text-align:center;margin-top:4px}
+dialog{border:1px solid var(--border);border-radius:16px;padding:20px 24px;max-width:520px;width:92%}
+dialog::backdrop{background:rgba(15,20,30,.4)}
+dialog h2{margin:0 0 12px}
+dialog label{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:17px}
+dialog input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.colors{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.colors button{width:44px;height:44px;border-radius:10px;border:2px solid rgba(0,0,0,.2)}
+.colors button.on{outline:4px solid var(--sel);outline-offset:2px}
+.hint{font-size:14px;color:var(--muted);line-height:1.45}
+svg{display:block}
+
+/* ---------- Weihnachten ---------- */
+header{background:linear-gradient(180deg,#1b6b3d,#0f4527);border-bottom:4px solid #c62828;color:#fff}
+header h1{color:#fff}
+.steps span{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#d8efe0}
+.steps span.done{color:#fff}
+.steps span.on{background:#c62828;border-color:#fcd34d;color:#fff}
+#stats{color:#d8efe0}
+header .icon{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
+.namebtn{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);color:#fff;border-radius:12px;height:42px;padding:0 12px;font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px;max-width:220px}
+.namebtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.namebtn i{width:10px;height:10px;border-radius:50%;background:#9ca3af;flex:none}
+.namebtn i.ok{background:#4ade80}.namebtn i.wait{background:#fcd34d}.namebtn i.err{background:#f87171}
+#nameIn{width:100%;font-size:26px;padding:12px 14px;border:2px solid var(--border);border-radius:12px;margin-top:6px;-webkit-user-select:text;user-select:text}
+#nameIn:focus{outline:none;border-color:var(--sel)}
+.treebtn{position:relative;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);color:#fff;border-radius:12px;height:42px;padding:0 12px;font-size:18px;font-weight:700;display:flex;align-items:center;gap:6px}
+.treebtn .badge{position:absolute;top:-8px;right:-8px;background:#fcd34d;color:#7a2e00;border-radius:999px;min-width:22px;height:22px;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0 5px;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+main{position:relative;z-index:1}
+.panel{box-shadow:0 2px 0 rgba(20,83,45,.06)}
+.snow{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.snow span{position:absolute;top:-30px;color:#b9cbe0;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(110vh) rotate(200deg)}}
+@media (prefers-reduced-motion:reduce){.snow{display:none}.treebtn .badge{animation:none}}
+.midsep{width:0;align-self:stretch;border-left:3px dashed var(--border);margin:0 26px}
+/* Baum */
+.rollwrap{display:flex;gap:18px;align-items:flex-start}
+.rollmain{flex:1;min-width:0}
+.minitree{flex:none;width:210px;border:2px solid #e7dcc6;background:linear-gradient(#f3f7fb,#fff);border-radius:16px;padding:10px 8px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:15px;color:var(--muted)}
+.minitree b{color:var(--text)}
+.minitree .wait{background:#fff4d6;border:1px solid #f1c75b;color:#7a4b00;border-radius:999px;padding:3px 10px;font-weight:700;font-size:14px}
+.treepage{display:flex;gap:24px;align-items:flex-start}
+.treecol{flex:none;width:540px;background:linear-gradient(#e9f1fa,#fbfdff 70%);border:1px solid #dbe4ee;border-radius:16px;padding:6px}
+.treecol svg{width:100%;height:auto;touch-action:manipulation}
+.treecol.placing svg{cursor:crosshair}
+.treeside{flex:1;min-width:0}
+.treeside h2{margin:4px 0 8px;font-size:26px}
+.orns{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.orns button{height:72px;border-radius:14px;border:2px solid var(--border);background:var(--panel2);font-size:36px;display:flex;align-items:center;justify-content:center}
+.orns button.on{border-color:var(--sel);background:color-mix(in srgb,var(--sel) 12%,#fff);transform:scale(1.06)}
+.orns button:disabled{opacity:.35}
+.goal{font-size:16px;color:var(--muted);margin:6px 0;display:flex;align-items:center;gap:8px}
+.goal .barbg{flex:1;height:10px;border-radius:5px;background:#eee6d6;overflow:hidden}
+.goal .barbg i{display:block;height:100%;background:linear-gradient(90deg,#fcd34d,#e0a100)}
+.goal.done{color:var(--ok);font-weight:700}
+.bulb{animation:twinkle 1.6s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.35}}
+.topstar{filter:drop-shadow(0 0 6px rgba(255,200,0,.9))}
+.newitem{transform-box:fill-box;transform-origin:center;animation:dropin .6s cubic-bezier(.3,1.6,.6,1)}
+@keyframes dropin{0%{transform:scale(0)}100%{transform:scale(1)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎄 Bruch-Würfelspiel</h1>
+  <div class="steps" id="steps"></div>
+  <div class="sp"></div>
+  <div id="stats"></div>
+  <button class="namebtn" id="btnName" hidden aria-label="Namen ändern"><i id="liveDot"></i><span id="nameTxt"></span></button>
+  <button class="treebtn" id="btnTree" aria-label="Weihnachtsbaum">🎄 <span id="tcnt">0</span></button>
+  <button class="icon" id="btnSet" title="Einstellungen" aria-label="Einstellungen">⚙︎</button>
+</header>
+<div class="snow" id="snow" aria-hidden="true"></div>
+<main id="main"></main>
+
+<dialog id="dlgName">
+  <h2>🎄 Wie heißt ihr?</h2>
+  <p class="hint" style="font-size:16px">Nur Vornamen oder Spitznamen, z. B. <b>Lea &amp; Tim</b>. Eure Lehrkraft sieht damit euren Weihnachtsbaum.</p>
+  <input id="nameIn" maxlength="30" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Vornamen">
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn primary" id="btnNameOk">Los geht’s ▶</button></div>
+</dialog>
+<dialog id="dlg">
+  <h2>Einstellungen</h2>
+  <div style="font-size:17px">Farbe des Würfels für <b>Nenner 2</b>:</div>
+  <div class="colors" id="colors"></div>
+  <label><input type="checkbox" id="optRand"> Knopf „Zufällig würfeln“ zeigen (ohne echte Würfel)</label>
+  <label><input type="checkbox" id="optMid"> Zwischenschritt abfragen (gemeinsamer Nenner, erweiterte Brüche)</label>
+  <p class="hint" id="privHint">Alles wird nur auf diesem iPad gespeichert. Es werden keine Daten verschickt.</p>
+  <div class="row" style="justify-content:space-between;margin-top:14px">
+    <div class="row"><button class="btn" id="btnReset">Zähler zurücksetzen</button><button class="btn" id="btnTreeReset">Baum leeren</button></div>
+    <button class="btn primary" id="btnClose">Fertig</button>
+  </div>
+</dialog>
+
+<script src="baum.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; };
+const lcm = (a, b) => a / gcd(a, b) * b;
+
+const COLORS = { rot: '#dc2626', orange: '#ea7a1a', lila: '#8b5cf6', rosa: '#ec4899', weiss: '#ffffff', schwarz: '#1f2937', grau: '#9ca3af', braun: '#8b5a2b' };
+const LIGHT = { weiss: 1, grau: 1 };
+const DEF = { c4: 'rot', imp: false, rand: false, step: true, mid: true };
+let CFG = Object.assign({}, DEF);
+let STATS = { r: 0, ok: 0 };
+let TREE = { items: [], p: 0 };
+try { Object.assign(CFG, JSON.parse(localStorage.getItem('bw_cfg') || '{}')); STATS = Object.assign(STATS, JSON.parse(localStorage.getItem('bw_stats') || '{}')); TREE = Object.assign(TREE, JSON.parse(localStorage.getItem('bw_tree') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('bw_cfg', JSON.stringify(CFG)); localStorage.setItem('bw_stats', JSON.stringify(STATS)); localStorage.setItem('bw_tree', JSON.stringify(TREE)); } catch (e) {} };
+
+const NF = 3; /* höchstens 3 Ergebnis-Felder hintereinander */
+const emptyRes = () => { const o = {}; for (let i = 0; i < NF; i++) o['w' + i] = o['z' + i] = o['n' + i] = ''; return o; };
+const S = { phase: 'roll', v: { z1: null, n1: null, z2: null, n2: null }, sel: 'z1', res: emptyRes(), rsel: 'z0', mid: { k: '', a: '', b: '' }, msel: 'k', mfb: null, mtries: 0, mbad: {}, glow: {}, rbad: false, blinked: false, mdone: false, fb: null, tries: 0, counted: false, cards: 1, earned: false, orn: null, placed: [], treeMsg: null, treeFrom: 'roll' };
+const ORDER = ['z1', 'n1', 'z2', 'n2'];
+const DIE = {
+  z1: { c: () => 'var(--dz1)', l: 'Zähler 1 · grün', light: () => false },
+  n1: { c: () => 'var(--dn1)', l: 'Nenner 1 · blau', light: () => false },
+  z2: { c: () => 'var(--dz2)', l: 'Zähler 2 · gelb', light: () => true },
+  n2: { c: () => COLORS[CFG.c4], l: () => 'Nenner 2 · ' + CFG.c4.replace('weiss', 'weiß'), light: () => !!LIGHT[CFG.c4] }
+};
+
+/* ---------- Hilfen für Darstellung ---------- */
+function fr(n, d, o = {}) {
+  return `<span class="fr${o.cls ? ' ' + o.cls : ''}"><span class="nu">${n}</span><span class="de${o.redD ? ' red' : ''}">${d}</span></span>`;
+}
+function mixedHTML(w, n, d, o) { return `<span class="mixed">${w}${fr(n, d, o)}</span>`; }
+
+/* Raster: Zeilen R × Spalten C ergibt den gemeinsamen Nenner.
+   Jeder Nenner behält in allen Kärtchen dieselbe Einteilung (Teile-Raster pr × pc). */
+function layout(d1, d2) {
+  const L = lcm(d1, d2);
+  if (d2 % d1 === 0 || d1 % d2 === 0) return { L, R: L, C: 1, p1: [d1, 1], p2: [d2, 1] };
+  const g = gcd(d1, d2);
+  return { L, R: d1, C: d2 / g, p1: [d1, 1], p2: [g, d2 / g] };
+}
+/* Felder eines Bruchs n/d im Raster R×C (Teile-Raster pr×pc), auf mehrere Quadrate verteilt */
+function fracCells(n, d, R, C, pr, pc, cls) {
+  const out = [], nsq = Math.max(1, Math.ceil(n / d));
+  const hr = R / pr, wc = C / pc;
+  for (let k = 0; k < nsq; k++) {
+    const cells = new Array(R * C).fill('');
+    const cnt = Math.min(d, n - k * d);
+    for (let p = 0; p < cnt; p++) {
+      const pi = Math.floor(p / pc), pj = p % pc;
+      for (let r = pi * hr; r < (pi + 1) * hr; r++) for (let c = pj * wc; c < (pj + 1) * wc; c++) cells[r * C + c] = cls;
+    }
+    out.push(cells);
+  }
+  return out;
+}
+const FILL = { A: 'var(--A)', B: 'var(--B)', a: 'var(--Al)', b: 'var(--Bl)', '': '#fff' };
+function svgSq(size, R, C, cells, pr, pc, fine) {
+  const cw = size / C, rh = size / R, pad = 2;
+  let s = `<svg width="${size + pad * 2}" height="${size + pad * 2}" viewBox="${-pad} ${-pad} ${size + pad * 2} ${size + pad * 2}">`;
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    const f = cells[r * C + c];
+    if (f) s += `<rect x="${c * cw}" y="${r * rh}" width="${cw + .3}" height="${rh + .3}" fill="${FILL[f]}"/>`;
+  }
+  const hr = R / pr, wc = C / pc;
+  for (let i = 1; i < R; i++) { const thick = i % hr === 0; if (!thick && !fine) continue; s += `<line x1="0" x2="${size}" y1="${i * rh}" y2="${i * rh}" stroke="${thick ? '#374151' : '#a9b0bd'}" stroke-width="${thick ? 2 : 1}"/>`; }
+  for (let j = 1; j < C; j++) { const thick = j % wc === 0; if (!thick && !fine) continue; s += `<line y1="0" y2="${size}" x1="${j * cw}" x2="${j * cw}" stroke="${thick ? '#374151' : '#a9b0bd'}" stroke-width="${thick ? 2 : 1}"/>`; }
+  s += `<rect x="0" y="0" width="${size}" height="${size}" fill="none" stroke="#374151" stroke-width="2.5"/></svg>`;
+  return s;
+}
+let SMALL = false; /* kleinere Bilder auf den Eingabe-Seiten */
+function sqSize() { return 84; } /* alle Quadrate überall gleich groß */
+function sqs(list, R, C, pr, pc, fine) {
+  const size = sqSize(list.length);
+  return `<div class="sqs">${list.map(cells => svgSq(size, R, C, cells, pr, pc, fine)).join('')}</div>`;
+}
+
+/* ---------- Aufgabe ---------- */
+function task() {
+  const { z1, n1, z2, n2 } = S.v, Ly = layout(n1, n2), L = Ly.L, k1 = L / n1, k2 = L / n2;
+  const sum = z1 * k1 + z2 * k2;
+  return { z1, n1, z2, n2, L, k1, k2, sum, Ly };
+}
+function checkDice() {
+  const v = S.v;
+  if (ORDER.some(k => v[k] == null)) return { ok: false };
+  if (v.n1 === v.n2) return { ok: false, msg: `Beide Nenner sind <b>${v.n1}</b>. Ihr sollt Brüche mit <b>unterschiedlichen Nennern</b> addieren. Würfelt den Würfel für <b>Nenner 2</b> noch einmal.`, act: 'n2' };
+  return { ok: true };
+}
+
+/* ---------- Rendern ---------- */
+function renderHeader() {
+  const P = (CFG.mid ? [['roll', 'Würfeln'], ['mid', 'Zwischenschritt'], ['res', 'Ergebnis'], ['sol', 'Lösungsweg']] : [['roll', 'Würfeln'], ['res', 'Ergebnis'], ['sol', 'Lösungsweg']]).map((p, i) => [p[0], (i + 1) + ' ' + p[1]]);
+  const idx = P.findIndex(p => p[0] === S.phase);
+  $('#steps').innerHTML = P.map((p, i) => `<span class="${i === idx ? 'on' : i < idx ? 'done' : ''}">${p[1]}</span>`).join('');
+  $('#tcnt').textContent = TREE.items.length;
+  const ob = $('#btnTree').querySelector('.badge'); if (ob) ob.remove();
+  if (TREE.p > 0) $('#btnTree').insertAdjacentHTML('beforeend', `<span class="badge">+${TREE.p}</span>`);
+  $('#stats').innerHTML = STATS.r ? `Aufgaben: <b>${STATS.r}</b><br>gleich richtig: <b>${STATS.ok}</b>` : '';
+}
+function dieHTML(key, big = true) {
+  const d = DIE[key], v = S.v[key];
+  const lab = typeof d.l === 'function' ? d.l() : d.l;
+  return `<button class="die${key[0] === 'z' ? ' top' : ''}${d.light() ? ' light' : ''}${v == null ? ' empty' : ''}${S.phase === 'roll' && S.sel === key ? ' sel' : ''}" data-die="${key}" style="background:${d.c()}" aria-label="${lab}">${v == null ? '?' : v}<small>${lab}</small></button>`;
+}
+function renderRoll() {
+  const c = checkDice();
+  let h = `<div class="panel rollwrap"><div class="rollmain"><p class="lead">Würfelt mit den vier Würfeln. Tippt auf einen Würfel und dann auf die gewürfelte Zahl.</p>
+  <div class="taskin">
+    <div class="fcol">${dieHTML('z1')}<div class="bar"></div>${dieHTML('n1')}</div>
+    <div class="plus">+</div>
+    <div class="fcol">${dieHTML('z2')}<div class="bar"></div>${dieHTML('n2')}</div>
+  </div>
+  <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-num="${n}">${n}</button>`).join('')}</div>`;
+  if (c.msg) h += `<div class="msg warn">${c.msg}${c.swap ? `<br><button class="btn" data-swap="${c.swap}">Zähler und Nenner tauschen</button>` : ''}</div>`;
+  h += `<div class="actions">
+    ${CFG.rand ? '<button class="btn" id="btnRand">🎲 Zufällig würfeln</button>' : ''}
+    <button class="btn" id="btnClear">Neu eingeben</button>
+    <button class="btn primary" id="btnToRes" ${c.ok ? '' : 'disabled'}>Weiter ▶</button>
+  </div></div>${miniTreeHTML()}</div>`;
+  $('#main').innerHTML = h;
+}
+const MID_ORDER = ['k', 'a', 'b'];
+const resOrder = () => { const o = []; for (let i = 0; i < evalRes().vis; i++) o.push('w' + i, 'z' + i, 'n' + i); return o; };
+function store() { return S.phase === 'mid' ? [S.mid, 'msel', MID_ORDER] : [S.res, 'rsel', resOrder()]; }
+function slotHTML(key, label, o = {}) {
+  const [obj, selk] = store(), v = obj[key];
+  const mark = o.mark ? ' ' + o.mark : '';
+  const btn = `<button class="slot${o.opt ? ' opt' : ''}${S[selk] === key ? ' sel' : ''}${mark}" data-slot="${key}">${v === '' ? `<span class="ph">${o.opt ? 'leer' : '?'}</span>` : v}</button>`;
+  const lb = label ? `<div class="lbl">${label}</div>` : '';
+  return `<div>${o.top ? lb + btn : btn + lb}</div>`;
+}
+function padHTML() { return `<div class="pad res">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => `<button data-dig="${n}">${n}</button>`).join('')}<button data-dig="del" aria-label="Löschen">⌫</button><button data-dig="next" aria-label="Nächstes Kästchen">▶</button></div>`; }
+/* grün aufleuchten nur beim ersten Mal */
+function okMark(key) { const fresh = !S.glow[key]; S.glow[key] = 1; return 'okm' + (fresh ? ' pop' : ''); }
+
+/* Raster für einen gemeinsamen Nenner K (Vielfaches des kgV): gleiche Einteilung, nur feiner */
+function gridFor(t, K) { const m = K / t.L; return { R: t.Ly.R * m, C: t.Ly.C, p1: t.Ly.p1, p2: t.Ly.p2 }; }
+function origPic(z, n, p, cls) { return sqs(fracCells(z, n, p[0], p[1], p[0], p[1], cls), p[0], p[1], p[0], p[1], false); }
+function expPic(z, n, G, p, cls) { return sqs(fracCells(z, n, G.R, G.C, p[0], p[1], cls), G.R, G.C, p[0], p[1], true); }
+function emptyPic(count) {
+  const size = sqSize(count);
+  return `<div class="sqs">${Array.from({ length: count }, () => `<div class="phsq" style="width:${size}px;height:${size}px">?</div>`).join('')}</div>`;
+}
+function arrowSVG(f, down) {
+  const vis = f ? '' : ' style="visibility:hidden"';
+  const curve = down ? 'M8,4 Q43,30 78,4' : 'M8,42 Q43,16 78,42';
+  const head = down ? 'M78,4 l-11,1 M78,4 l-4,10' : 'M78,42 l-11,-1 M78,42 l-4,-10';
+  return `<svg width="74" height="46" viewBox="0 0 86 46"${vis}><path d="${curve}" fill="none" stroke="var(--k)" stroke-width="2.6"/><path d="${head}" fill="none" stroke="var(--k)" stroke-width="2.6" stroke-linecap="round"/><text x="43" y="${down ? 45 : 17}" text-anchor="middle" font-size="22" font-weight="800" fill="var(--k)">· ${f || ''}</text></svg>`;
+}
+
+/* ---------- Zwischenschritt ---------- */
+function evalMid() {
+  const t = task(), m = S.mid, { z1, n1, z2, n2, L } = t;
+  const K = m.k === '' ? null : +m.k;
+  const kOk = K != null && K > 0 && K % n1 === 0 && K % n2 === 0;
+  const ok = { k: kOk };
+  [['a', 'an', z1, n1], ['b', 'bn', z2, n2]].forEach(([kz, kn, z, n]) => {
+    ok[kn] = kOk;
+    ok[kz] = kOk && m[kz] !== '' && +m[kz] === z * K / n;
+  });
+  return { t, K, kOk, ok, all: ['k', 'a', 'an', 'b', 'bn'].every(k => ok[k]), gv: kOk && K > L };
+}
+function midGroup(i, e) {
+  const { t, K, kOk, ok } = e;
+  const z = t['z' + i], n = t['n' + i], p = t.Ly['p' + i], kz = i === 1 ? 'a' : 'b', kn = kz + 'n';
+  const f = kOk ? K / n : null, light = i === 1 ? 'a' : 'b', strong = i === 1 ? 'A' : 'B';
+  const mk = key => ok[key] ? okMark(key) : (S.mbad[key] ? 'badm' : '');
+  const G = kOk ? gridFor(t, K) : null;
+  return `<div class="grp">
+    <span class="gfr">${fr(z, n)}</span>
+    <div class="arrows">${arrowSVG(f, false)}<span class="op">=</span>${arrowSVG(f, true)}</div>
+    <div class="resfr">${slotHTML(kz, '', { mark: mk(kz) })}<div class="bar"></div><div><div class="slot fixed${kOk ? ' auto' : ''}">${kOk ? K : '<span class="ph">?</span>'}</div></div></div>
+    <div class="pic">${origPic(z, n, p, light)}</div><div></div>
+    <div class="pic">${G ? expPic(z, n, G, p, ok[kz] && ok[kn] ? strong : light) : emptyPic(Math.max(1, Math.ceil(z / n)))}</div>
+  </div>`;
+}
+function renderMid() {
+  const e = evalMid(), { t, K, n1 } = e;
+  if (e.all && !S.mdone) { S.mdone = true; S.mbad = {}; S.mfb = null; }
+  if (!e.all) S.mdone = false;
+  let h = `<div class="panel"><p class="lead">Macht die Brüche gleichnamig: Tragt den gemeinsamen Nenner ein, danach die neuen Zähler. Richtige Kästchen leuchten grün.</p>
+  <div class="work"><div class="workl">
+    <div class="midk"><span>Gemeinsamer Nenner (kgV) =</span>${slotHTML('k', '', { mark: e.kOk ? okMark('k') : S.mbad.k ? 'badm' : '' })}</div>
+    <div class="midrow">${midGroup(1, e)}<div class="midsep" aria-hidden="true"></div>${midGroup(2, e)}</div>
+  </div>${padHTML()}</div>`;
+  const msgs = [];
+  if (e.gv) msgs.push(`<div class="msg warn"><b>${K}</b> ist ein gemeinsames Vielfaches von ${t.n1} und ${t.n2} – das ist richtig! 👍<br>Es gibt aber ein <b>kleineres</b> gemeinsames Vielfaches (das kgV). Ihr dürft mit ${K} weiterrechnen oder das kgV suchen.</div>`);
+  if (e.kOk && !e.all && !S.mfb) msgs.push(`<div class="msg info">Die Pfeile zeigen: Mit welcher Zahl wird der Nenner multipliziert, um ${K} zu bekommen? Mit derselben Zahl multipliziert ihr auch den Zähler.</div>`);
+  if (e.all) msgs.push(`<div class="msg good"><b>Richtig! 🎉</b> Beide Brüche haben jetzt den Nenner ${K}. Die Teile sind gleich groß – jetzt könnt ihr die Zähler addieren.</div>`);
+  if (S.mfb) msgs.push(`<div class="msg ${S.mfb.cls}">${S.mfb.msg}</div>`);
+  h += msgs.join('');
+  h += `<div class="actions">
+    <button class="btn" id="btnBack">◀ Würfel ändern</button>
+    ${e.all ? '<button class="btn primary" id="btnMidToRes">Weiter: Ergebnis ▶</button>' : '<button class="btn primary" id="btnCheckMid">Überprüfen ✓</button>'}
+    ${S.mtries && !e.all ? '<button class="btn" id="btnToSol">Lösungsweg ansehen ▶</button>' : ''}
+  </div></div>`;
+  $('#main').innerHTML = h;
+}
+function checkMid() {
+  const e = evalMid(), { t, K, kOk } = e, m = S.mid, { z1, n1, z2, n2 } = t;
+  if (MID_ORDER.every(k => m[k] === '')) { S.mfb = { cls: 'warn', msg: 'Tragt zuerst den gemeinsamen Nenner ein.' }; return renderMid(); }
+  S.mtries++;
+  const bad = {}, msgs = [];
+  if (m.k === '') msgs.push('Tragt zuerst den gemeinsamen Nenner ein.');
+  else if (!kOk) {
+    bad.k = 1;
+    if (K === n1 + n2) msgs.push(`<b>${K}</b> = ${n1} + ${n2}? Die Nenner werden nicht addiert! Sucht eine Zahl, die durch <b>${n1}</b> und durch <b>${n2}</b> teilbar ist.`);
+    else {
+      const no = [n1, n2].filter(n => K === 0 || K % n !== 0);
+      msgs.push(`<b>${K}</b> ist kein gemeinsamer Nenner: ${K} ist nicht durch ${no.join(' und nicht durch ')} teilbar.`);
+    }
+  } else {
+    [[1, z1, n1, 'a', 'an'], [2, z2, n2, 'b', 'bn']].forEach(([i, z, n, kz, kn]) => {
+      const f = K / n;
+      if (m[kz] !== '' && !e.ok[kz]) {
+        bad[kz] = 1;
+        if (+m[kz] === z && f > 1) msgs.push(`Bruch ${i}: Den Zähler habt ihr nicht erweitert. Zähler <b>und</b> Nenner werden mit derselben Zahl multipliziert (siehe Pfeile).`);
+        else msgs.push(`Bruch ${i}: Der Zähler stimmt nicht. Schaut auf die Pfeile: ${z} · ${f} = ?`);
+      }
+    });
+    if (MID_ORDER.some(k => m[k] === '')) msgs.push('Füllt noch die leeren Kästchen aus.');
+  }
+  S.mbad = bad;
+  S.mfb = msgs.length ? { cls: Object.keys(bad).length ? 'bad' : 'warn', msg: msgs.join('<br>') } : null;
+  renderMid();
+}
+
+/* ---------- Ergebnis ---------- */
+function taskHTML(t) { return `${fr(t.z1, t.n1)}<span class="op">+</span>${fr(t.z2, t.n2)}`; }
+/* Ergebnis-Feld i lesen: Ganze (freiwillig) + Bruch */
+function readRes(i = 0) {
+  const R = S.res, ws = R['w' + i], w = ws === '' ? 0 : +ws, z = R['z' + i] === '' ? null : +R['z' + i], n = R['n' + i] === '' ? null : +R['n' + i];
+  if (z == null && n == null) return ws === '' ? { err: i ? 'Tragt das Ergebnis in das neue Feld ein.' : 'Tragt zuerst euer Ergebnis ein.', empty: true } : { w, z: 0, n: 1, N: w, D: 1 };
+  if (z == null || n == null) return { err: 'Tragt Zähler <b>und</b> Nenner ein.' };
+  if (n === 0) return { err: 'Der Nenner darf nicht 0 sein.' };
+  return { w, z, n, N: w * n + z, D: n };
+}
+function resHTML(r) { return r.w && r.z ? mixedHTML(r.w, r.z, r.n) : r.w && !r.z ? `<b>${r.w}</b>` : fr(r.z, r.n); }
+function simplest(t) {
+  const g = gcd(t.sum, t.L), N = t.sum / g, D = t.L / g;
+  return { N, D, g, w: Math.floor(N / D), r: N % D };
+}
+function simplestHTML(s) { return s.r === 0 ? `<b>${s.w}</b>` : s.w ? mixedHTML(s.w, s.r, s.D) : fr(s.N, s.D); }
+function judge(t, r) {
+  if (r.err) return { r, right: false };
+  const right = r.N * t.L === t.sum * r.D;
+  if (!right) return { r, right };
+  const g = r.z ? gcd(r.z, r.n) : 1, kuerz = g > 1, unecht = r.z > 0 && r.z >= r.n;
+  return { r, right, g, kuerz, unecht, fin: !kuerz && !unecht };
+}
+/* Felder-Kette: Ist ein Feld richtig, aber noch nicht fertig (kürzen / gemischte Zahl),
+   wird es gelb und dahinter erscheint nach „=“ ein neues Feld. */
+function evalRes() {
+  const t = task(), F = [];
+  let vis = 1;
+  for (let i = 0; i < NF; i++) {
+    F.push(judge(t, readRes(i)));
+    if (i === vis - 1 && F[i].right && !F[i].fin && i < NF - 1) vis++;
+  }
+  const L = F[vis - 1];
+  return { t, F, vis, last: L, full: !!(L.right && L.fin), right: F[0].right };
+}
+function resPic(t, K, show) {
+  const G = gridFor(t, K), cells = G.R * G.C, tot = t.sum * K / t.L, blue = t.z1 * K / t.n1;
+  const nsq = Math.max(1, Math.ceil(tot / cells));
+  if (!show) return emptyPic(nsq);
+  const list = [];
+  for (let k = 0; k < nsq; k++) {
+    const c = new Array(cells).fill('');
+    for (let i = 0; i < cells; i++) { const idx = k * cells + i; if (idx < blue) c[i] = 'A'; else if (idx < tot) c[i] = 'B'; }
+    list.push(c);
+  }
+  return sqs(list, G.R, G.C, G.R, G.C, true);
+}
+/* Hinweis, was im nächsten Feld zu tun ist */
+function nextHint(J, t, here) {
+  const r = J.r, p = [], whole = t.sum % t.L === 0;
+  const zz = r.z, nn = r.n;
+  if (J.kuerz && !(J.unecht && whole)) p.push(`<b>Ihr könnt noch kürzen:</b> ${zz} und ${nn} sind beide durch <b>${J.g}</b> teilbar.`);
+  if (J.unecht) p.push(`<b>Der Bruch ist größer als 1.</b> Schreibt ihn als <b>gemischte Zahl</b>: Wie oft passt ${nn} in ${zz}? Das sind die Ganzen, der Rest wird der neue Zähler.${whole ? ' Bleibt kein Rest, lasst ihr den Bruch leer.' : ''}`);
+  if (J.kuerz && J.unecht && !whole) p.push('Ihr dürft auch beides auf einmal machen.');
+  p.push(here ? 'Ändert das Ergebnis direkt in diesem Feld.' : 'Schreibt es rechts hinter das neue <b>=</b>.');
+  return p.join('<br>');
+}
+function renderRes() {
+  const e = evalRes(), { t, F, vis } = e;
+  if (+S.rsel.slice(1) >= vis) S.rsel = 'z0';
+  if (e.right && !S.counted) { S.counted = true; STATS.r++; STATS.ok++; save(); renderHeader(); }
+  const useMid = CFG.mid && S.mdone, K = useMid ? +S.mid.k : t.L;
+  const blink = e.full && !S.blinked; if (blink) S.blinked = true;
+  if (e.full && !S.earned) { S.earned = true; TREE.p++; save(); renderHeader(); liveQueue(); }
+  const G = gridFor(t, K);
+  const head = useMid
+    ? `<span class="gfr">${fr(t.z1 * K / t.n1, K, { redD: 1 })}</span><span class="op">+</span><span class="gfr">${fr(t.z2 * K / t.n2, K, { redD: 1 })}</span>`
+    : `<span class="gfr">${fr(t.z1, t.n1)}</span><span class="op">+</span><span class="gfr">${fr(t.z2, t.n2)}</span>`;
+  const pics = useMid
+    ? `<div class="pic" style="grid-area:2/1">${expPic(t.z1, t.n1, G, t.Ly.p1, 'A')}</div><div class="pic" style="grid-area:2/3">${expPic(t.z2, t.n2, G, t.Ly.p2, 'B')}</div>`
+    : `<div class="pic" style="grid-area:2/1">${origPic(t.z1, t.n1, t.Ly.p1, 'a')}</div><div class="pic" style="grid-area:2/3">${origPic(t.z2, t.n2, t.Ly.p2, 'b')}</div>`;
+  let fields = '';
+  for (let i = 0; i < vis; i++) {
+    const J = F[i], lastF = i === vis - 1;
+    const mk = J.right ? (J.fin ? 'okm' + (blink ? ' blink' : '') : 'warnm') : S.rbad === i ? 'badm' : '';
+    const mkW = S.res['w' + i] !== '' || (J.right && J.fin && J.r.w) ? mk : '';
+    fields += `<span class="op">=</span><div class="mixin${i && lastF && i > (S.animF || 0) ? ' newf' : ''}">${slotHTML('w' + i, 'Ganze', { opt: true, mark: mkW })}<div class="resfr">${slotHTML('z' + i, '', { mark: mk })}<div class="bar"></div>${slotHTML('n' + i, '', { mark: mk })}</div></div>`;
+  }
+  S.animF = vis - 1;
+  const left = `${useMid ? `<div class="restask">Aufgabe: ${taskHTML(t)}</div>` : ''}
+    <div class="resgrid${vis > 2 ? ' c3' : vis > 1 ? ' c2' : ''}">
+      ${head}${fields}
+      ${pics}
+      <div class="pic" style="grid-row:2;grid-column:5 / span 5;justify-self:start">${resPic(t, K, e.right)}</div>
+    </div>`;
+  let h = `<div class="panel"><p class="lead">Addiert die Zähler und tragt euer Ergebnis ein. Kürzt so weit wie möglich und schreibt Ergebnisse größer als 1 als gemischte Zahl.</p>
+  <div class="work"><div class="workl">${left}</div>${padHTML()}</div>`;
+  const L = e.last;
+  if (e.full) h += `<div class="msg good"><b>Perfekt! 🎉</b> Euer Ergebnis ist richtig${L.r.w ? ', vollständig gekürzt und als gemischte Zahl geschrieben' : ' und vollständig gekürzt'}.<br><br>🎁 Dafür bekommt ihr ein <b>Schmuckstück für euren Weihnachtsbaum</b>!</div>`;
+  else if (L.right) h += `<div class="msg warn">Richtig gerechnet! 👍<br>${nextHint(L, t, true)}</div>`;
+  else if (S.fb) h += `<div class="msg ${S.fb.cls}">${S.fb.msg}</div>`;
+  else if (vis > 1) h += `<div class="msg warn">Richtig gerechnet! 👍<br>${nextHint(F[vis - 2], t, false)}</div>`;
+  h += `<div class="actions">
+    <button class="btn" id="btnBack">◀ Zurück</button>
+    ${e.full ? '' : '<button class="btn primary" id="btnCheck">Überprüfen ✓</button>'}
+    ${S.tries || e.right ? '<button class="btn" id="btnToSol">Lösungsweg ansehen ▶</button>' : ''}
+    ${e.full ? '<button class="btn primary" id="btnTreeRes">🎄 Schmuck aufhängen</button>' : ''}
+  </div></div>`;
+  $('#main').innerHTML = h;
+}
+function check() {
+  const e = evalRes(), { t, F, vis } = e, i = vis - 1, r = F[i].r;
+  if (r.err) { S.fb = { cls: 'warn', msg: r.err }; return renderRes(); }
+  S.tries++;
+  if (F[i].right) return renderRes();
+  let msg;
+  if (i > 0) {
+    const P = F[i - 1], pr = P.r, W = Math.floor(pr.N / pr.D), R = pr.N - W * pr.D;
+    if (P.unecht && r.w !== W) msg = `Die Ganzen stimmen nicht. Wie oft passt <b>${pr.D}</b> in <b>${pr.N}</b>? ${pr.D} · ${W} = ${pr.D * W}, ${pr.D} · ${W + 1} = ${pr.D * (W + 1)}.`;
+    else if (P.unecht && !P.kuerz && r.z !== R) msg = `Die Ganzen stimmen! Was bleibt übrig? ${pr.N} − ${pr.D * W} = <b>${R}</b>. Das ist der neue Zähler, der Nenner bleibt ${pr.D}.`;
+    else if (P.kuerz) msg = `Das ist nicht mehr derselbe Wert. Beim Kürzen teilt ihr Zähler <b>und</b> Nenner durch dieselbe Zahl (z. B. durch ${P.g}).`;
+    else msg = 'Das ist nicht mehr derselbe Wert wie im Feld davor. Rechnet noch einmal nach.';
+    S.fb = { cls: 'bad', msg }; S.rbad = i;
+    return renderRes();
+  }
+  const { z1, n1, z2, n2, L } = t;
+  if (r.N * (n1 + n2) === (z1 + z2) * r.D && !r.w) {
+    msg = '<b>Stopp!</b> Ihr habt Zähler + Zähler und Nenner + Nenner gerechnet. <b>Nenner werden nicht addiert.</b><br>Macht die Brüche zuerst gleichnamig (gleicher Nenner).';
+  } else if (r.D % L === 0) {
+    const k = r.D / L;
+    if (r.N === (z1 + z2) * k || r.N === z1 + z2) msg = `Der Nenner ${r.D} passt. Aber beim Erweitern müsst ihr <b>Zähler und Nenner</b> mit derselben Zahl multiplizieren. Prüft eure Zähler.`;
+    else msg = `Der Nenner ${r.D} passt! Prüft noch einmal, wie ihr die <b>Zähler addiert</b> habt${r.w ? ' – und ob die Ganzen stimmen' : ''}.`;
+  } else if (!r.w && (r.D % n1 !== 0 || r.D % n2 !== 0)) {
+    msg = `Der Nenner ${r.D} passt nicht: Er muss durch <b>${n1}</b> und durch <b>${n2}</b> teilbar sein.`;
+  } else msg = 'Leider noch nicht richtig. Rechnet noch einmal nach.';
+  msg += '<br>Ändert euer Ergebnis – oder schaut euch den Lösungsweg an.';
+  if (!S.counted) { S.counted = true; STATS.r++; save(); }
+  S.fb = { cls: 'bad', msg }; S.rbad = 0;
+  renderHeader(); renderRes();
+}
+
+/* ---------- Lösungsweg (Kärtchen wie im Legepuzzle) ---------- */
+function card1(t) {
+  const { Ly } = t;
+  const a = fracCells(t.z1, t.n1, Ly.p1[0], Ly.p1[1], Ly.p1[0], Ly.p1[1], 'a');
+  const b = fracCells(t.z2, t.n2, Ly.p2[0], Ly.p2[1], Ly.p2[0], Ly.p2[1], 'b');
+  return `<div class="ch c1"><b>1</b>Aufgabe</div>
+  <div class="pair"><div class="fv"><span class="big">${fr(t.z1, t.n1)}</span>${sqs(a, Ly.p1[0], Ly.p1[1], Ly.p1[0], Ly.p1[1], false)}</div>
+  <span class="opx">+</span>
+  <div class="fv"><span class="big">${fr(t.z2, t.n2)}</span>${sqs(b, Ly.p2[0], Ly.p2[1], Ly.p2[0], Ly.p2[1], false)}</div></div>
+  <div class="txt" style="text-align:center;margin-top:8px">Die Nenner sind verschieden.<br>Die Teile sind verschieden groß.</div>`;
+}
+function expHTML(z, n, k) {
+  if (k === 1) return `${fr(z, n)}`;
+  return `<span class="fr"><span class="nu">${z} · <span class="k">${k}</span></span><span class="de">${n} · <span class="k">${k}</span></span></span>`;
+}
+function card2(t) {
+  const { n1, n2, L, k1, k2 } = t, P = n1 * n2;
+  let h = `<div class="ch c2"><b>2</b>Gemeinsamen Nenner finden</div>`;
+  const big = Math.max(n1, n2), small = Math.min(n1, n2);
+  if (L === big) {
+    h += `<div class="calc">kgV = <b>${L}</b></div><div class="tip">Nur ein Bruch wird erweitert!</div>
+    <div class="calcsm">${big} ist durch ${small} teilbar: ${big} : ${small} = <span class="k">${big / small}</span></div>`;
+  } else if (L === P) {
+    h += `<div class="calcsm">Nenner · Nenner:<br><span style="font-size:24px">${n1} · ${n2} = <b>${P}</b></span></div><div class="calc">kgV = <b>${L}</b></div>`;
+  } else {
+    const ms = []; for (let m = big; m <= L; m += big) ms.push(m);
+    h += `<div class="calcsm">Nenner · Nenner: ${n1} · ${n2} = ${P}<br><b>Geht es kleiner?</b><br>Vielfache von ${big}, die auch durch ${small} teilbar sind:</div>
+    <div class="mults">${ms.map(m => `<span class="${m % small === 0 ? 'y' : 'n'}">${m}</span>`).join('')}</div>
+    <div class="calc">kgV = <b>${L}</b></div>`;
+  }
+  h += `<div class="exp">${expHTML(t.z1, n1, k1)}<span class="op">+</span>${expHTML(t.z2, n2, k2)}</div>`;
+  const parts = [];
+  if (k1 > 1) parts.push(`${fr(t.z1, n1)} mit <span class="k">${k1}</span>`);
+  if (k2 > 1) parts.push(`${fr(t.z2, n2)} mit <span class="k">${k2}</span>`);
+  h += `<div class="note" style="font-size:15px;margin-top:10px">Erweitern: ${parts.join(' und ')}.<br>Zähler <b>und</b> Nenner mal dieselbe Zahl.</div>`;
+  if (S.mtries && MID_ORDER.every(k => S.mid[k] !== '')) {
+    const m = S.mid;
+    h += `<div class="own">Euer Zwischenschritt:<br>${fr(m.a, m.k)} + ${fr(m.b, m.k)} ${S.mdone ? '<span style="color:var(--ok);font-weight:700">✓ richtig</span>' : '<span style="color:var(--bad);font-weight:700">✗ noch falsch</span>'}</div>`;
+  }
+  return h;
+}
+function card3(t) {
+  const { Ly } = t;
+  const a = fracCells(t.z1, t.n1, Ly.R, Ly.C, Ly.p1[0], Ly.p1[1], 'A');
+  const b = fracCells(t.z2, t.n2, Ly.R, Ly.C, Ly.p2[0], Ly.p2[1], 'B');
+  return `<div class="ch c3"><b>3</b>Gleichnamige Brüche addieren</div>
+  <div class="pair"><div class="fv"><span class="big">${fr(t.z1 * t.k1, t.L, { redD: 1 })}</span>${sqs(a, Ly.R, Ly.C, Ly.p1[0], Ly.p1[1], true)}</div>
+  <span class="opx">+</span>
+  <div class="fv"><span class="big">${fr(t.z2 * t.k2, t.L, { redD: 1 })}</span>${sqs(b, Ly.R, Ly.C, Ly.p2[0], Ly.p2[1], true)}</div></div>
+  <div class="txt" style="text-align:center;margin-top:8px">Jetzt sind alle Teile gleich groß.<br>Zähler addieren: ${t.z1 * t.k1} + ${t.z2 * t.k2} = <b>${t.sum}</b><br>Der Nenner <b class="red">${t.L}</b> bleibt.</div>`;
+}
+function card4(t) {
+  const { Ly, L } = t, nsq = Math.max(1, Math.ceil(t.sum / L));
+  const blue = t.z1 * t.k1, list = [];
+  for (let k = 0; k < nsq; k++) {
+    const cells = new Array(L).fill('');
+    for (let i = 0; i < L; i++) { const idx = k * L + i; if (idx < blue) cells[i] = 'A'; else if (idx < t.sum) cells[i] = 'B'; }
+    list.push(cells);
+  }
+  const s = simplest(t);
+  let h = `<div class="ch c4"><b>4</b>Ergebnis</div><div class="res4">=${fr(t.sum, L, { redD: 1 })}`;
+  if (s.g > 1) h += `=${fr(s.N, s.D)}`;
+  if (s.N >= s.D) h += `=${simplestHTML(s)}`;
+  h += `</div><div class="center" style="margin:8px 0">${sqs(list, Ly.R, Ly.C, Ly.R, Ly.C, true)}</div>`;
+  const notes = [];
+  if (s.g > 1) notes.push(`Kürzen: Zähler und Nenner durch <b>${s.g}</b> teilen.`);
+  if (s.N >= s.D) notes.push(s.r === 0 ? `Das sind genau <b>${s.w}</b> Ganze.` : `Mehr als ein Ganzes: ${s.w} Ganzes und ${fr(s.r, s.D)}.`);
+  if (!notes.length) notes.push('Kürzen geht nicht mehr.');
+  h += `<div class="note" style="font-size:15px">${notes.join('<br>')}</div>`;
+  const e = evalRes();
+  if (!e.F[0].r.err && (S.tries || e.right)) {
+    const mark = ok => ok ? '<span style="color:var(--ok);font-weight:700">✓</span>' : '<span style="color:var(--bad);font-weight:700">✗</span>';
+    const own = e.F.slice(0, e.vis).filter(J => !J.r.err).map(J => `${resHTML(J.r)} ${mark(J.right)}`).join(' = ');
+    h += `<div class="own">Euer Ergebnis: ${own}</div>`;
+  }
+  return h;
+}
+function renderSol() {
+  const t = task(), fns = [card1, card2, card3, card4];
+  const shown = 4;
+  let h = `<div class="panel" style="margin-bottom:12px"><div class="row"><span style="font-size:40px">${taskHTML(t)}</span>
+    <span class="hint" style="flex:1;min-width:220px;font-size:16px">Vergleicht jedes Kärtchen mit eurem Rechenweg im Heft. Wo habt ihr etwas anders gemacht?</span></div></div>
+  <div class="cards">`;
+  fns.forEach((f, i) => {
+    if (i < shown) h += `<div class="card">${f(t)}</div>`;
+    else h += `<div class="card hidden" data-open="${i + 1}"><div class="q">?</div>Kärtchen ${i + 1}<br>antippen zum Aufdecken</div>`;
+  });
+  h += `</div><div class="actions">
+    <button class="btn" id="btnBackRes">◀ Zurück</button>
+    ${shown < 4 ? '<button class="btn" id="btnNextCard">Nächstes Kärtchen ▶</button>' : ''}
+    <button class="btn primary" id="btnNew">🎲 Neue Runde</button></div>`;
+  $('#main').innerHTML = h;
+}
+function render() {
+  renderHeader();
+  SMALL = S.phase === 'mid' || S.phase === 'res';
+  if (S.phase === 'roll') renderRoll(); else if (S.phase === 'mid') renderMid(); else if (S.phase === 'res') renderRes(); else if (S.phase === 'tree') renderTree(); else renderSol();
+}
+
+
+/* ---------- Weihnachtsbaum ---------- */
+function treeSVG(pre, big) { return drawTree(pre, TREE.items, { big, id: big ? 'tree' : '', newLast: big && S.placed.length && S.justPlaced }); }
+function goalHTML(label, at) {
+  const n = TREE.items.length;
+  if (n >= at) return `<div class="goal done">✓ ${label}</div>`;
+  return `<div class="goal"><span style="min-width:190px">${label}: noch <b>${at - n}</b></span><span class="barbg"><i style="width:${Math.round(100 * n / at)}%"></i></span></div>`;
+}
+function miniTreeHTML() {
+  const n = TREE.items.length;
+  return `<button class="minitree" id="btnTree2" aria-label="Weihnachtsbaum ansehen">${treeSVG('m', false)}
+    <span>Euer Baum: <b>${n}</b> ${n === 1 ? 'Schmuckstück' : 'Schmuckstücke'}</span>
+    ${TREE.p > 0 ? `<span class="wait">🎁 ${TREE.p} wartet aufs Aufhängen</span>` : '<span>Jede richtige Aufgabe = 1 Schmuck</span>'}</button>`;
+}
+function renderTree() {
+  const n = TREE.items.length, p = TREE.p;
+  if (!p) S.orn = null;
+  let status;
+  if (S.treeMsg) status = S.treeMsg;
+  else if (p && S.orn) status = `Tippt jetzt auf den Baum, wo ${ORNBY[S.orn].n === 'Geschenk' ? 'das Geschenk liegen' : 'der Schmuck hängen'} soll.`;
+  else if (p) status = `Ihr dürft <b>${p}</b> ${p === 1 ? 'Schmuckstück' : 'Schmuckstücke'} aufhängen! Sucht euch etwas aus und tippt dann auf den Baum.`;
+  else status = n ? 'Toll geschmückt! Löst die nächste Aufgabe richtig – dann dürft ihr wieder etwas aufhängen.' : 'Euer Baum ist noch leer. Für jede richtig gelöste Aufgabe dürft ihr ein Schmuckstück aufhängen.';
+  const fromRes = S.treeFrom === 'res';
+  let h = `<div class="panel treepage">
+    <div class="treecol${S.orn ? ' placing' : ''}">${treeSVG('t', true)}</div>
+    <div class="treeside">
+      <h2>🎄 Euer Weihnachtsbaum</h2>
+      <p class="lead">${status}</p>
+      <div class="orns">${ORN.map(o => `<button data-orn="${o.id}" class="${S.orn === o.id ? 'on' : ''}" ${p ? '' : 'disabled'} aria-label="${o.n}" title="${o.n}">${o.ball ? ballIcon(o) : o.e}</button>`).join('')}</div>
+      ${goalHTML('✨ Lichterkette', LIGHTS_AT)}
+      ${goalHTML('⭐ Stern auf der Spitze', STAR_AT)}
+      <div class="actions" style="justify-content:flex-start">
+        ${S.placed.length ? '<button class="btn" id="btnUndo">↶ Rückgängig</button>' : ''}
+        ${fromRes ? '<button class="btn" id="btnToSol">Lösungsweg ansehen ▶</button><button class="btn primary" id="btnNew">🎲 Neue Runde</button>'
+                  : '<button class="btn primary" id="btnTreeBack">◀ Zurück</button>'}
+      </div>
+    </div></div>`;
+  $('#main').innerHTML = h;
+}
+function placeOrn(ev) {
+  if (!TREE.p || !S.orn) { S.treeMsg = TREE.p ? 'Sucht euch zuerst rechts einen Schmuck aus.' : null; return renderTree(); }
+  const svg = $('#tree'), pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+  if (!onTree(q.x, q.y)) { S.treeMsg = 'Tippt direkt auf den Baum (oder für Geschenke in den Schnee darunter).'; return renderTree(); }
+  const before = TREE.items.length;
+  TREE.items.push({ o: S.orn, x: Math.round(q.x), y: Math.round(q.y) });
+  TREE.p--; S.placed.push(1); S.justPlaced = true;
+  const now = TREE.items.length;
+  S.treeMsg = now === LIGHTS_AT && before < LIGHTS_AT ? '✨ <b>Die Lichterkette leuchtet!</b> Weiter so!'
+    : now === STAR_AT && before < STAR_AT ? '⭐ <b>Der Stern strahlt auf der Spitze!</b> Ihr seid super!'
+    : TREE.p ? null : 'Schön! 🎉 Löst die nächste Aufgabe, um wieder etwas aufhängen zu dürfen.';
+  save(); renderHeader(); renderTree(); S.justPlaced = false; liveQueue();
+}
+function openTree(from) { S.treeFrom = from; S.phase = 'tree'; S.placed = []; S.treeMsg = null; render(); scrollTo(0, 0); }
+
+
+/* ---------- Live-Verbindung zur Lehrer-Ansicht (über ntfy.sh, nur wenn per QR-Link gestartet) ---------- */
+const NTFY = 'https://ntfy.sh/';
+let LIVE = { room: null, name: '', id: '', seq: 0, st: 'off', timer: null };
+function saveLive() { try { localStorage.setItem('bw_live', JSON.stringify({ room: LIVE.room, name: LIVE.name, id: LIVE.id, seq: LIVE.seq })); } catch (e) {} }
+function rid(n) { const a = 'abcdefghijkmnpqrstuvwxyz23456789', b = new Uint8Array(n); crypto.getRandomValues(b); return Array.from(b, x => a[x % a.length]).join(''); }
+function initLive() {
+  let k = null;
+  try { k = new URLSearchParams(location.search).get('k'); } catch (e) {}
+  if (k && !/^[a-z0-9]{8,32}$/.test(k)) k = null;
+  let old = {};
+  try { old = JSON.parse(localStorage.getItem('bw_live') || '{}'); } catch (e) {}
+  if (k && k !== old.room) {
+    /* neue Stunde: Baum und Zähler auf diesem iPad neu beginnen */
+    TREE = { items: [], p: 0 }; STATS = { r: 0, ok: 0 }; save();
+    LIVE.room = k; LIVE.id = rid(10); saveLive();
+  } else if (old.room) Object.assign(LIVE, { room: old.room, name: old.name || '', id: old.id || rid(10), seq: old.seq || 0 });
+  if (!LIVE.room) return;
+  $('#btnName').hidden = false;
+  $('#privHint').textContent = 'Euer Name und euer Baum werden für die Lehrer-Ansicht über den Dienst ntfy.sh übertragen (nach 12 Stunden gelöscht). Alles andere bleibt auf diesem iPad.';
+  liveDot();
+  if (!LIVE.name) askName(); else liveQueue(1500);
+}
+function askName() {
+  $('#nameIn').value = LIVE.name;
+  $('#dlgName').showModal();
+  setTimeout(() => $('#nameIn').focus(), 50);
+}
+function setName() {
+  const v = $('#nameIn').value.replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!v) { $('#nameIn').focus(); return; }
+  LIVE.name = v; saveLive(); $('#dlgName').close(); liveDot(); liveQueue(300);
+}
+function liveDot() {
+  if (!LIVE.room) return;
+  $('#nameTxt').textContent = LIVE.name || 'Name?';
+  $('#liveDot').className = LIVE.st;
+  $('#liveDot').title = { ok: 'Übertragen', wait: 'Wird gleich übertragen', err: 'Keine Verbindung – wird erneut versucht', off: '' }[LIVE.st];
+}
+function liveSnap() {
+  return JSON.stringify({ v: 1, id: LIVE.id, n: LIVE.name, s: ++LIVE.seq, ok: TREE.items.length + TREE.p, t: STATS.r, p: TREE.p, i: TREE.items.slice(0, 150).map(it => [it.o, it.x, it.y]) });
+}
+/* Änderungen sammeln und höchstens alle paar Sekunden senden (ntfy.sh erlaubt 250 Nachrichten pro Tag und Internetanschluss) */
+function liveQueue(delay = 15000) {
+  if (!LIVE.room || !LIVE.name) return;
+  clearTimeout(LIVE.timer); LIVE.st = 'wait'; liveDot();
+  LIVE.timer = setTimeout(liveSend, delay);
+}
+async function liveSend(keep) {
+  clearTimeout(LIVE.timer); LIVE.timer = null;
+  try {
+    const r = await fetch(NTFY + 'bwb' + LIVE.room, { method: 'POST', body: liveSnap(), keepalive: !!keep });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    LIVE.st = 'ok';
+  } catch (e) { LIVE.st = 'err'; LIVE.timer = setTimeout(liveSend, 60000); }
+  saveLive(); liveDot();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && LIVE.timer && LIVE.st === 'wait') liveSend(true); });
+
+/* ---------- Bedienung ---------- */
+function resetMid() { S.mid = { k: '', a: '', b: '' }; S.msel = 'k'; S.mfb = null; S.mtries = 0; S.mbad = {}; S.glow = {}; S.mdone = false; }
+function newRound() {
+  S.phase = 'roll'; S.v = { z1: null, n1: null, z2: null, n2: null }; S.sel = 'z1';
+  resetMid(); S.res = emptyRes(); S.rsel = 'z0'; S.fb = null; S.rbad = false; S.blinked = false; S.tries = 0; S.counted = false; S.cards = 1; S.earned = false;
+  render(); scrollTo(0, 0);
+}
+function randomRoll() {
+  const r = () => 1 + Math.floor(Math.random() * 10);
+  for (let i = 0; i < 500; i++) {
+    S.v = { z1: r(), n1: r(), z2: r(), n2: r() };
+    if (checkDice().ok) break;
+  }
+  S.sel = 'z1';
+}
+document.addEventListener('click', e => {
+  if (S.phase === 'tree' && e.target.closest('#tree')) return placeOrn(e);
+  const el = e.target.closest('button,[data-open]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.die) { S.sel = d.die; return renderRoll(); }
+  if (d.num) {
+    const changed = Object.values(S.res).some(x => x !== '') || S.mtries || MID_ORDER.some(k => S.mid[k] !== '');
+    S.v[S.sel] = +d.num;
+    const i = ORDER.indexOf(S.sel), next = ORDER.slice(i + 1).concat(ORDER.slice(0, i)).find(k => S.v[k] == null);
+    if (next) S.sel = next;
+    if (changed) { resetMid(); S.res = emptyRes(); S.fb = null; S.rbad = false; S.blinked = false; S.tries = 0; S.counted = false; S.earned = false; }
+    return renderRoll();
+  }
+  if (d.swap) { const i = d.swap, z = S.v['z' + i]; S.v['z' + i] = S.v['n' + i]; S.v['n' + i] = z; return renderRoll(); }
+  if (d.slot) { S[store()[1]] = d.slot; return render(); }
+  if (d.dig) {
+    const [obj, selk, o] = store(), k = S[selk], vb = S.phase === 'res' ? evalRes().vis : 0;
+    if (d.dig === 'next') { S[selk] = o[(o.indexOf(k) + 1) % o.length]; return render(); }
+    if (d.dig === 'del') obj[k] = obj[k].slice(0, -1);
+    else if (obj[k].length < 3) obj[k] = (obj[k] === '0' ? '' : obj[k]) + d.dig;
+    if (S.phase === 'mid') { delete S.mbad[k]; delete S.glow[k]; S.mfb = null; if (k === 'k') { S.mbad = {}; S.glow = {}; if (+obj.k === task().L && S.mid.a === '') S.msel = 'a'; }
+      else if (k === 'a' && S.mid.b === '' && evalMid().ok.a) S.msel = 'b'; }
+    else {
+      S.fb = null; S.rbad = false; S.blinked = false;
+      const e2 = evalRes(), i = e2.vis - 1;
+      if (e2.vis > vb && ['w', 'z', 'n'].every(c => S.res[c + i] === '')) S.rsel = (e2.F[i - 1].unecht ? 'w' : 'z') + i;
+    }
+    return render();
+  }
+  if (d.orn) { S.orn = d.orn; S.treeMsg = null; return renderTree(); }
+  if (d.open) { S.cards = Math.max(S.cards, +d.open); return renderSol(); }
+  switch (el.id) {
+    case 'btnRand': randomRoll(); resetMid(); S.res = emptyRes(); S.fb = null; S.rbad = false; S.blinked = false; S.tries = 0; S.counted = false; S.earned = false; return renderRoll();
+    case 'btnClear': return newRound();
+    case 'btnToRes': if (checkDice().ok) { S.phase = CFG.mid ? 'mid' : 'res'; render(); } return;
+    case 'btnCheckMid': return checkMid();
+    case 'btnMidToRes': S.phase = 'res'; return render();
+    case 'btnBack': S.phase = S.phase === 'res' && CFG.mid ? 'mid' : 'roll'; return render();
+    case 'btnCheck': return check();
+    case 'btnToSol': S.solFrom = S.phase; S.phase = 'sol'; render(); return scrollTo(0, 0);
+    case 'btnBackRes': S.phase = S.solFrom || 'res'; if (S.phase === 'tree') S.placed = []; return render();
+    case 'btnNextCard': S.cards = Math.min(4, S.cards + 1); return renderSol();
+    case 'btnNew': return newRound();
+    case 'btnSet': return openSet();
+    case 'btnTree': case 'btnTree2': return S.phase === 'tree' ? null : openTree(S.phase);
+    case 'btnTreeRes': return openTree('res');
+    case 'btnTreeBack': S.phase = S.treeFrom || 'roll'; return render();
+    case 'btnUndo': if (S.placed.length) { S.placed.pop(); TREE.items.pop(); TREE.p++; S.treeMsg = null; save(); renderHeader(); liveQueue(); } return renderTree();
+    case 'btnTreeReset': if (confirm('Wirklich den ganzen Baum abschmücken? Aller Schmuck wird entfernt.')) { TREE = { items: [], p: 0 }; save(); renderHeader(); liveQueue(2000); } return;
+    case 'btnClose': $('#dlg').close(); return render();
+    case 'btnReset': STATS = { r: 0, ok: 0 }; save(); liveQueue(); return renderHeader();
+    case 'btnName': return askName();
+    case 'btnNameOk': return setName();
+  }
+  if (d.col) { CFG.c4 = d.col; save(); renderColors(); }
+});
+function renderColors() {
+  $('#colors').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button data-col="${k}" class="${CFG.c4 === k ? 'on' : ''}" style="background:${c}" title="${k}" aria-label="${k}"></button>`).join('');
+}
+function openSet() {
+  renderColors();
+  $('#optRand').checked = CFG.rand; $('#optMid').checked = CFG.mid;
+  $('#dlg').showModal();
+}
+$('#optRand').onchange = e => { CFG.rand = e.target.checked; save(); };
+$('#optMid').onchange = e => { CFG.mid = e.target.checked; save(); };
+$('#dlg').addEventListener('close', render);
+$('#snow').innerHTML = Array.from({ length: 26 }, () => `<span style="left:${(Math.random() * 100).toFixed(1)}%;font-size:${(12 + Math.random() * 16).toFixed(0)}px;animation-duration:${(9 + Math.random() * 10).toFixed(1)}s;animation-delay:-${(Math.random() * 18).toFixed(1)}s;opacity:${(.45 + Math.random() * .4).toFixed(2)}">❄</span>`).join('');
+$('#nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') setName(); });
+$('#dlgName').addEventListener('cancel', e => { if (!LIVE.name) e.preventDefault(); });
+initLive();
+render();
+</script>
+</body>
+</html>
