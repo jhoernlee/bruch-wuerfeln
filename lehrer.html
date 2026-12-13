@@ -16,6 +16,7 @@ header h1{font-size:20px;margin:0}
 .live{font-size:14px;display:flex;align-items:center;gap:6px;color:#d8efe0}
 .live i{width:10px;height:10px;border-radius:50%;background:#fcd34d}
 .live i.ok{background:#4ade80}.live i.err{background:#f87171}
+main[hidden]{display:none}
 main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-width:1500px;margin:0 auto}
 @media (max-width:820px){main{grid-template-columns:1fr}}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px}
@@ -52,6 +53,60 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
 .bulb{animation:twinkle 1.6s ease-in-out infinite}
 @keyframes twinkle{0%,100%{opacity:1}50%{opacity:.35}}
 .topstar{filter:drop-shadow(0 0 6px rgba(255,200,0,.9))}
+.hb.on{background:#fff;color:#0f4527}
+.nonames .kid .nm,.nonames .kidname,.nonames .mk .lbl{display:none}
+/* Weihnachtsmarkt */
+#market{display:grid;grid-template-columns:1fr 250px;gap:14px;padding:14px 18px;max-width:1800px;margin:0 auto;align-items:start}
+#market[hidden]{display:none}
+@media (max-width:900px){#market{grid-template-columns:1fr}}
+#market:fullscreen{max-width:none;background:#0b1533;padding:10px;align-content:center;height:100vh}
+#market:-webkit-full-screen{max-width:none;background:#0b1533;padding:10px;align-content:center;height:100vh}
+.mkwrap{position:relative;border-radius:16px;overflow:hidden;background:#0b1533}
+.mkwrap svg.scene{display:block;width:100%;height:auto}
+.mkwrap::after{content:'';position:absolute;inset:0;border-radius:16px;pointer-events:none;transition:box-shadow .4s}
+.mkwrap.loud::after{box-shadow:inset 0 0 0 10px rgba(239,68,68,.9);animation:lpulse 1s ease-in-out infinite}
+@keyframes lpulse{50%{box-shadow:inset 0 0 0 4px rgba(239,68,68,.5)}}
+.mkbar{position:absolute;left:16px;top:12px;right:16px;display:flex;gap:12px;align-items:center;color:#fff;font-weight:700;font-size:18px;text-shadow:0 1px 4px #000;pointer-events:none;flex-wrap:wrap}
+.mood{flex:0 0 260px;height:18px;border-radius:999px;background:rgba(255,255,255,.18);overflow:hidden;border:1.5px solid rgba(255,255,255,.55)}
+.mood i{display:block;height:100%;width:0;background:linear-gradient(90deg,#fde68a,#f59e0b);transition:width .4s}
+#moodNext{font-weight:500;font-size:16px;opacity:.9}
+.toast{position:absolute;left:50%;top:56px;transform:translateX(-50%);background:rgba(255,255,255,.96);color:#14532d;padding:10px 22px;border-radius:16px;font-size:24px;font-weight:800;box-shadow:0 6px 24px rgba(0,0,0,.35);opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1}.toast.bad{background:#fee2e2;color:#991b1b}
+.ctl{display:flex;flex-direction:column;gap:10px;text-align:center}
+.ctl .btn{width:100%}
+.ctl .btn.go{background:#1b6b3d;color:#fff;border-color:#1b6b3d;font-weight:700;font-size:17px;padding:12px}
+.ctl label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px;text-align:left}
+.ctl select,.ctl input[type=range]{width:100%;font-size:15px}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;border:1px solid var(--border);background:var(--panel2);border-radius:12px;padding:8px 4px;font-size:14px;font-weight:600;line-height:1.2}
+.seg button small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.seg button.on{background:#1b6b3d;border-color:#1b6b3d;color:#fff}.seg button.on small{color:#d8efe0}
+.baro{position:relative;height:260px;width:74px;margin:4px auto 0;border-radius:16px;overflow:hidden;border:2px solid #cbd2dc}
+.baro div{position:absolute;left:0;right:0;transition:height .3s,bottom .3s}
+#zg{bottom:0;background:#22c55e}#zy{background:#facc15}#zr{background:#ef4444}
+#baroCover{top:0;background:rgba(241,243,247,.86);border-bottom:3px solid #1b1f2a;transition:height .12s linear}
+.face{font-size:40px;line-height:1}
+#zTxt{font-size:14px;font-weight:600;min-height:36px}
+.mk .star{opacity:.15;transition:opacity 2s}
+.mk.s1 .star{opacity:1;animation:twinkle 3s ease-in-out infinite}
+.mk .win{fill:#2a3358;transition:fill 2s}.mk .wind{fill:#2a3358}
+.mk.s1 .win{fill:#ffd66b}
+.mk .gb{fill:#4b5263;transition:fill 1s}
+.mk.s2 .gb{fill:var(--c);animation:twinkle 1.6s ease-in-out infinite}
+.mk [data-s]{opacity:0;transition:opacity 2s}
+.mk [data-off]{transition:opacity 2s}
+.walker{animation:walkR 30s linear infinite}
+@keyframes walkR{from{transform:translateX(-120px)}to{transform:translateX(1720px)}}
+@keyframes walkL{from{transform:translateX(1720px)}to{transform:translateX(-120px)}}
+.bob{animation:bob .45s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-4px)}}
+.sway{animation:sway 2.4s ease-in-out infinite alternate}@keyframes sway{to{transform:translateX(3px)}}
+.steam{animation:steam 3s ease-out infinite}@keyframes steam{0%{transform:translateY(0);opacity:0}30%{opacity:.8}100%{transform:translateY(-55px);opacity:0}}
+.flake{animation:fall 10s linear infinite}@keyframes fall{from{transform:translate(0,-30px)}to{transform:translate(var(--dx),930px)}}
+.mk.s7 .horse{animation:hb .9s ease-in-out infinite alternate}@keyframes hb{to{transform:translateY(-16px)}}
+.runl{stroke-dasharray:2 16;animation:run .6s linear infinite}@keyframes run{to{stroke-dashoffset:-18}}
+.note{animation:note 3.2s ease-out infinite}@keyframes note{0%{transform:translate(0,0);opacity:0}20%{opacity:1}100%{transform:translate(var(--dx),-90px);opacity:0}}
+.sleigh{animation:sleigh 16s linear infinite}@keyframes sleigh{from{transform:translate(1750px,30px)}to{transform:translate(-450px,-40px)}}
+@media (prefers-reduced-motion:reduce){.walker,.bob,.sway,.flake,.sleigh,.note,.steam{animation-duration:60s}}
 </style>
 </head>
 <body>
@@ -59,6 +114,8 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
   <h1>🎄 Lehrer-Ansicht · Bruch-Würfelspiel</h1>
   <span class="live"><i id="dot"></i><span id="liveTxt">Verbinde …</span></span>
   <div class="sp"></div>
+  <button class="hb" id="btnView">🎪 Weihnachtsmarkt</button>
+  <button class="hb" id="btnNames">👤 Namen: an</button>
   <button class="hb" id="btnBig">QR-Code groß zeigen</button>
   <button class="hb" id="btnNew">Neue Stunde</button>
 </header>
@@ -72,9 +129,30 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
   </div>
   <div class="grid" id="grid"></div>
 </main>
+<section id="market" hidden>
+  <div class="mkwrap" id="mkwrap">
+    <div class="mk" id="mk"><div id="scene"></div></div>
+    <div class="mkbar"><span>🎄 Stimmung</span><div class="mood"><i id="moodBar"></i></div><span id="moodNext"></span></div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <div class="panel ctl">
+    <button class="btn go" id="btnMic">🎤 Mikrofon starten</button>
+    <div class="seg"><button data-mode="single">🤫 Einzelarbeit<small>ganz leise</small></button><button data-mode="pair">🗣️ Partnerarbeit<small>leise reden ok</small></button></div>
+    <div class="baro"><div id="zg"></div><div id="zy"></div><div id="zr"></div><div id="baroCover"></div></div>
+    <div class="face" id="face">🎤</div>
+    <div id="zTxt"></div>
+    <button class="btn" id="btnCal" title="Tippen, wenn die Klasse gerade genau so laut ist, wie es in Ordnung ist">📏 So laut ist gerade okay</button>
+    <label>Empfindlichkeit des Mikrofons<input type="range" id="sens" min="-40" max="40" step="1"></label>
+    <label>Aufbau bis zum vollen Markt (wenn leise)<select id="speed"><option value="4">ca. 4 Minuten</option><option value="8">ca. 8 Minuten</option><option value="10">ca. 10 Minuten</option><option value="15">ca. 15 Minuten</option><option value="25">ca. 25 Minuten</option></select></label>
+    <button class="btn" id="btnPause"></button>
+    <button class="btn" id="btnFull">⛶ Vollbild</button>
+    <button class="btn" id="btnMkReset">↺ Markt leeren</button>
+  </div>
+</section>
 <div id="ovl"></div>
 
 <script src="baum.js"></script>
+<script src="markt.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -193,7 +271,10 @@ try { ROOM = localStorage.getItem('bw_teacher_room'); } catch (e) {}
 if (!ROOM || !/^[a-z0-9]{8,32}$/.test(ROOM)) newRoom(false);
 function newRoom(reload = true) {
   ROOM = rid(16); KIDS = {}; HIDE = {};
-  try { localStorage.setItem('bw_teacher_room', ROOM); localStorage.removeItem('bw_teacher_kids'); localStorage.removeItem('bw_teacher_hide'); } catch (e) {}
+  try {
+    localStorage.setItem('bw_teacher_room', ROOM); localStorage.removeItem('bw_teacher_kids'); localStorage.removeItem('bw_teacher_hide');
+    const m = JSON.parse(localStorage.getItem('bw_market') || '{}'); m.mood = 0; m.stage = 0; m.paused = false; localStorage.setItem('bw_market', JSON.stringify(m));
+  } catch (e) {}
   if (reload) location.reload();
 }
 try { KIDS = JSON.parse(localStorage.getItem('bw_teacher_kids') || '{}'); HIDE = JSON.parse(localStorage.getItem('bw_teacher_hide') || '{}'); } catch (e) {}
@@ -224,8 +305,8 @@ function showQR() {
     $('#url').innerHTML = `<a href="${esc(URL_S)}" target="_blank" rel="noopener">${esc(URL_S)}</a>${normBase(location.href) ? '' : '<br><button class="btn" id="btnBase" style="margin-top:6px;font-size:13px;padding:5px 10px">Adresse ändern</button>'}`;
   } else {
     $('#qr').innerHTML = `<div class="warnbox"><b>Kein QR-Code möglich:</b> Diese Seite ist gerade ${location.protocol === 'file:' ? 'als Datei vom Computer' : 'nur lokal'} geöffnet. Diesen Link kann ein iPad nicht öffnen.<br><br>
-      Öffne die Lehrer-Ansicht über deine Netlify-Adresse (…netlify.app/lehrer.html) – oder trage die Adresse hier ein:
-      <input id="baseIn" placeholder="bruch-wuerfeln.netlify.app" autocomplete="off" spellcheck="false">
+      Öffne die Lehrer-Ansicht über jhoernlee.github.io/bruch-wuerfeln/lehrer.html – oder trage die Adresse der App hier ein:
+      <input id="baseIn" placeholder="jhoernlee.github.io/bruch-wuerfeln" autocomplete="off" spellcheck="false">
       <button class="btn" id="btnBaseOk" style="margin-top:8px">QR-Code erstellen</button></div>`;
     $('#url').textContent = '';
   }
@@ -267,6 +348,7 @@ function render() {
   const list = Object.entries(KIDS).filter(([id]) => !HIDE[id]).sort((a, b) => b[1].ok - a[1].ok || a[1].n.localeCompare(b[1].n, 'de'));
   $('#cntKids').textContent = list.length;
   $('#cntOk').textContent = list.reduce((s, [, k]) => s + k.ok, 0);
+  mkTrees(list);
   if (!list.length) { $('#grid').innerHTML = '<div class="empty">Noch niemand verbunden.<br>Lasst die Kinder den QR-Code scannen. 🎄</div>'; return; }
   const medal = ['🥇', '🥈', '🥉'];
   $('#grid').innerHTML = list.map(([id, k], i) => `<div class="kid" data-kid="${id}">
@@ -284,19 +366,32 @@ document.addEventListener('click', e => {
   const h = e.target.closest('[data-hide]');
   if (h) { const k = KIDS[h.dataset.hide]; if (confirm(`„${k ? k.n : ''}“ aus der Übersicht ausblenden?`)) { HIDE[h.dataset.hide] = 1; saveKids(); render(); } return; }
   const c = e.target.closest('[data-kid]');
-  if (c) { const k = KIDS[c.dataset.kid]; return overlay(`<h2>${esc(k.n)}</h2><div class="bigtree">${drawTree('big', k.items, { big: false })}</div><div style="font-size:20px"><b>${k.ok}</b> Aufgaben gelöst</div>`); }
+  if (c) { const k = KIDS[c.dataset.kid]; return overlay(`<h2 class="kidname">${esc(k.n)}</h2><div class="bigtree">${drawTree('big', k.items, { big: false })}</div><div style="font-size:20px"><b>${k.ok}</b> Aufgaben gelöst</div>`); }
   if (e.target.id === 'ov' || e.target.id === 'ovClose') return overlay('');
+  if (e.target.id === 'btnNames') { NAMES = !NAMES; try { localStorage.setItem('bw_teacher_names', NAMES ? '1' : '0'); } catch (e2) {} return applyView(); }
+  if (e.target.id === 'btnView') { VIEW = VIEW === 'market' ? 'cards' : 'market'; try { localStorage.setItem('bw_teacher_view', VIEW); } catch (e2) {} return applyView(); }
   if (e.target.id === 'btnBaseOk') {
     const b = normBase($('#baseIn').value);
-    if (!b) { alert('Das ist nicht die Adresse der App.\n\nGesucht ist die Adresse, die auf .netlify.app endet, z. B. bruch-wuerfeln.netlify.app.\nDu findest sie bei Netlify oben auf der Seite deines Projekts (nicht die Adresse app.netlify.com aus der Browser-Zeile).'); return; }
+    if (!b) { alert('Das ist nicht die Adresse der App.\n\nGesucht ist die Adresse der Schüler-App, z. B. jhoernlee.github.io/bruch-wuerfeln'); return; }
     BASE = b; try { localStorage.setItem('bw_teacher_base', b); } catch (e2) {} return showQR();
   }
   if (e.target.id === 'btnBase') { BASE = null; try { localStorage.removeItem('bw_teacher_base'); } catch (e2) {} return showQR(); }
-  if (e.target.id === 'btnBig' && !URL_S) { alert('Zuerst die Netlify-Adresse eintragen (links).'); return; }
+  if (e.target.id === 'btnBig' && !URL_S) { alert('Zuerst die Adresse der App eintragen (links).'); return; }
   if (e.target.id === 'btnBig') return overlay(`<h2>Scannen und mitmachen! 🎄</h2><div class="bigqr">${QR.svg(URL_S)}</div>`);
   if (e.target.id === 'btnNew') { if (confirm('Neue Stunde beginnen? Es gibt einen neuen QR-Code, die Übersicht wird geleert. Die Kinder müssen neu scannen.')) newRoom(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') overlay(''); });
+let NAMES = true, VIEW = 'cards';
+try { NAMES = localStorage.getItem('bw_teacher_names') !== '0'; VIEW = localStorage.getItem('bw_teacher_view') === 'market' ? 'market' : 'cards'; } catch (e) {}
+function applyView() {
+  document.body.classList.toggle('nonames', !NAMES);
+  $('#btnNames').textContent = NAMES ? '👤 Namen: an' : '👤 Namen: aus';
+  $('#btnNames').classList.toggle('on', !NAMES);
+  $('main').hidden = VIEW === 'market'; $('#market').hidden = VIEW !== 'market';
+  $('#btnView').textContent = VIEW === 'market' ? '🃏 Übersicht' : '🎪 Weihnachtsmarkt';
+}
+mkInit();
+applyView();
 render();
 connect();
 setInterval(render, 30000);
