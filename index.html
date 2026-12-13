@@ -49,7 +49,14 @@ main{max-width:1200px;margin:0 auto;padding:18px}
 .die small{position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
 .die.top small{bottom:auto;top:-24px}
 .fcol{padding:26px 0}
-.plus{font-size:64px;font-weight:800;color:var(--muted)}
+.plus{font-size:64px;font-weight:800;color:var(--muted);display:inline-block}
+.plus.minus{color:#c62828}
+.plus.flip{animation:opflip 1.1s ease-out}
+@keyframes opflip{0%{transform:rotate(0) scale(1);color:var(--muted)}35%{transform:rotate(180deg) scale(1.6);color:#c62828}70%{transform:rotate(360deg) scale(1.25)}100%{transform:rotate(360deg) scale(1)}}
+.op.minus,.opx.minus{color:#c62828}
+.msg.minus{background:#fde8e8;border:1px solid #f3a5a5}
+.msg.minus.flip{animation:msgin .6s ease-out}
+@keyframes msgin{from{opacity:0;transform:translateY(-8px)}}
 .pad{display:grid;grid-template-columns:repeat(5,86px);gap:10px;justify-content:center;margin-top:22px}
 .pad button{height:70px;border-radius:14px;border:1px solid var(--border);background:var(--panel2);font-size:30px;font-weight:700}
 .pad button:active{background:var(--accent);color:#fff}
@@ -227,6 +234,7 @@ main{position:relative;z-index:1}
   <div style="font-size:17px">Farbe des Würfels für <b>Nenner 2</b>:</div>
   <div class="colors" id="colors"></div>
   <label><input type="checkbox" id="optRand"> Knopf „Zufällig würfeln“ zeigen (ohne echte Würfel)</label>
+  <label><input type="checkbox" id="optMinus"> Minus-Aufgaben: automatisch subtrahieren, wenn der erste Bruch größer ist</label>
   <label><input type="checkbox" id="optMid"> Zwischenschritt abfragen (gemeinsamer Nenner, erweiterte Brüche)</label>
   <p class="hint" id="privHint">Alles wird nur auf diesem iPad gespeichert. Es werden keine Daten verschickt.</p>
   <div class="row" style="justify-content:space-between;margin-top:14px">
@@ -244,7 +252,7 @@ const lcm = (a, b) => a / gcd(a, b) * b;
 
 const COLORS = { rot: '#dc2626', orange: '#ea7a1a', lila: '#8b5cf6', rosa: '#ec4899', weiss: '#ffffff', schwarz: '#1f2937', grau: '#9ca3af', braun: '#8b5a2b' };
 const LIGHT = { weiss: 1, grau: 1 };
-const DEF = { c4: 'rot', imp: false, rand: false, step: true, mid: true };
+const DEF = { c4: 'rot', imp: false, rand: false, step: true, mid: true, minus: true };
 let CFG = Object.assign({}, DEF);
 let STATS = { r: 0, ok: 0 };
 let TREE = { items: [], p: 0 };
@@ -291,13 +299,14 @@ function fracCells(n, d, R, C, pr, pc, cls) {
   }
   return out;
 }
-const FILL = { A: 'var(--A)', B: 'var(--B)', a: 'var(--Al)', b: 'var(--Bl)', '': '#fff' };
+const FILL = { A: 'var(--A)', B: 'var(--B)', a: 'var(--Al)', b: 'var(--Bl)', X: '#eef2fb', '': '#fff' };
 function svgSq(size, R, C, cells, pr, pc, fine) {
   const cw = size / C, rh = size / R, pad = 2;
   let s = `<svg width="${size + pad * 2}" height="${size + pad * 2}" viewBox="${-pad} ${-pad} ${size + pad * 2} ${size + pad * 2}">`;
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
     const f = cells[r * C + c];
     if (f) s += `<rect x="${c * cw}" y="${r * rh}" width="${cw + .3}" height="${rh + .3}" fill="${FILL[f]}"/>`;
+    if (f === 'X') s += `<path d="M${c * cw + 1.5},${r * rh + 1.5}L${(c + 1) * cw - 1.5},${(r + 1) * rh - 1.5}M${(c + 1) * cw - 1.5},${r * rh + 1.5}L${c * cw + 1.5},${(r + 1) * rh - 1.5}" stroke="var(--B)" stroke-width="${Math.max(1.2, Math.min(cw, rh) / 7).toFixed(1)}" stroke-linecap="round"/>`;
   }
   const hr = R / pr, wc = C / pc;
   for (let i = 1; i < R; i++) { const thick = i % hr === 0; if (!thick && !fine) continue; s += `<line x1="0" x2="${size}" y1="${i * rh}" y2="${i * rh}" stroke="${thick ? '#374151' : '#a9b0bd'}" stroke-width="${thick ? 2 : 1}"/>`; }
@@ -313,15 +322,19 @@ function sqs(list, R, C, pr, pc, fine) {
 }
 
 /* ---------- Aufgabe ---------- */
+function isMinus() { const v = S.v; return !!CFG.minus && ORDER.every(k => v[k] != null) && v.z1 * v.n2 > v.z2 * v.n1; }
+function opHTML(t) { return `<span class="op${t.minus ? ' minus' : ''}">${t.op}</span>`; }
 function task() {
   const { z1, n1, z2, n2 } = S.v, Ly = layout(n1, n2), L = Ly.L, k1 = L / n1, k2 = L / n2;
-  const sum = z1 * k1 + z2 * k2;
-  return { z1, n1, z2, n2, L, k1, k2, sum, Ly };
+  /* Minus-Aufgabe, wenn der erste Bruch größer ist (Ergebnis bleibt positiv) */
+  const minus = isMinus(), a = z1 * k1, b = z2 * k2;
+  const sum = minus ? a - b : a + b; /* „sum“ = Zähler des Ergebnisses */
+  return { z1, n1, z2, n2, L, k1, k2, sum, Ly, minus, op: minus ? '−' : '+', verb: minus ? 'subtrahieren' : 'addieren', verbt: minus ? 'subtrahiert' : 'addiert' };
 }
 function checkDice() {
   const v = S.v;
   if (ORDER.some(k => v[k] == null)) return { ok: false };
-  if (v.n1 === v.n2) return { ok: false, msg: `Beide Nenner sind <b>${v.n1}</b>. Ihr sollt Brüche mit <b>unterschiedlichen Nennern</b> addieren. Würfelt den Würfel für <b>Nenner 2</b> noch einmal.`, act: 'n2' };
+  if (v.n1 === v.n2) return { ok: false, msg: `Beide Nenner sind <b>${v.n1}</b>. Ihr sollt mit Brüchen mit <b>unterschiedlichen Nennern</b> rechnen. Würfelt den Würfel für <b>Nenner 2</b> noch einmal.`, act: 'n2' };
   return { ok: true };
 }
 
@@ -341,14 +354,16 @@ function dieHTML(key, big = true) {
   return `<button class="die${key[0] === 'z' ? ' top' : ''}${d.light() ? ' light' : ''}${v == null ? ' empty' : ''}${S.phase === 'roll' && S.sel === key ? ' sel' : ''}" data-die="${key}" style="background:${d.c()}" aria-label="${lab}">${v == null ? '?' : v}<small>${lab}</small></button>`;
 }
 function renderRoll() {
-  const c = checkDice();
+  const c = checkDice(), mi = c.ok && isMinus(), flip = mi && S.opShown !== '−';
+  S.opShown = mi ? '−' : '+';
   let h = `<div class="panel rollwrap"><div class="rollmain"><p class="lead">Würfelt mit den vier Würfeln. Tippt auf einen Würfel und dann auf die gewürfelte Zahl.</p>
   <div class="taskin">
     <div class="fcol">${dieHTML('z1')}<div class="bar"></div>${dieHTML('n1')}</div>
-    <div class="plus">+</div>
+    <div class="plus${mi ? ' minus' : ''}${flip ? ' flip' : ''}">${mi ? '−' : '+'}</div>
     <div class="fcol">${dieHTML('z2')}<div class="bar"></div>${dieHTML('n2')}</div>
   </div>
   <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-num="${n}">${n}</button>`).join('')}</div>`;
+  if (mi) h += `<div class="msg minus${flip ? ' flip' : ''}"><b>Aus Plus wird Minus! ➖</b> Der erste Bruch ist größer als der zweite – deshalb wird diesmal <b>subtrahiert</b>.</div>`;
   if (c.msg) h += `<div class="msg warn">${c.msg}${c.swap ? `<br><button class="btn" data-swap="${c.swap}">Zähler und Nenner tauschen</button>` : ''}</div>`;
   h += `<div class="actions">
     ${CFG.rand ? '<button class="btn" id="btnRand">🎲 Zufällig würfeln</button>' : ''}
@@ -424,7 +439,7 @@ function renderMid() {
   const msgs = [];
   if (e.gv) msgs.push(`<div class="msg warn"><b>${K}</b> ist ein gemeinsames Vielfaches von ${t.n1} und ${t.n2} – das ist richtig! 👍<br>Es gibt aber ein <b>kleineres</b> gemeinsames Vielfaches (das kgV). Ihr dürft mit ${K} weiterrechnen oder das kgV suchen.</div>`);
   if (e.kOk && !e.all && !S.mfb) msgs.push(`<div class="msg info">Die Pfeile zeigen: Mit welcher Zahl wird der Nenner multipliziert, um ${K} zu bekommen? Mit derselben Zahl multipliziert ihr auch den Zähler.</div>`);
-  if (e.all) msgs.push(`<div class="msg good"><b>Richtig! 🎉</b> Beide Brüche haben jetzt den Nenner ${K}. Die Teile sind gleich groß – jetzt könnt ihr die Zähler addieren.</div>`);
+  if (e.all) msgs.push(`<div class="msg good"><b>Richtig! 🎉</b> Beide Brüche haben jetzt den Nenner ${K}. Die Teile sind gleich groß – jetzt könnt ihr die Zähler ${t.verb}.</div>`);
   if (S.mfb) msgs.push(`<div class="msg ${S.mfb.cls}">${S.mfb.msg}</div>`);
   h += msgs.join('');
   h += `<div class="actions">
@@ -442,7 +457,8 @@ function checkMid() {
   if (m.k === '') msgs.push('Tragt zuerst den gemeinsamen Nenner ein.');
   else if (!kOk) {
     bad.k = 1;
-    if (K === n1 + n2) msgs.push(`<b>${K}</b> = ${n1} + ${n2}? Die Nenner werden nicht addiert! Sucht eine Zahl, die durch <b>${n1}</b> und durch <b>${n2}</b> teilbar ist.`);
+    if (t.minus && K === Math.abs(n1 - n2)) msgs.push(`<b>${K}</b> = ${Math.max(n1, n2)} − ${Math.min(n1, n2)}? Die Nenner werden nicht subtrahiert! Sucht eine Zahl, die durch <b>${n1}</b> und durch <b>${n2}</b> teilbar ist.`);
+    else if (K === n1 + n2) msgs.push(`<b>${K}</b> = ${n1} + ${n2}? Die Nenner werden nicht addiert! Sucht eine Zahl, die durch <b>${n1}</b> und durch <b>${n2}</b> teilbar ist.`);
     else {
       const no = [n1, n2].filter(n => K === 0 || K % n !== 0);
       msgs.push(`<b>${K}</b> ist kein gemeinsamer Nenner: ${K} ist nicht durch ${no.join(' und nicht durch ')} teilbar.`);
@@ -464,7 +480,7 @@ function checkMid() {
 }
 
 /* ---------- Ergebnis ---------- */
-function taskHTML(t) { return `${fr(t.z1, t.n1)}<span class="op">+</span>${fr(t.z2, t.n2)}`; }
+function taskHTML(t) { return `${fr(t.z1, t.n1)}${opHTML(t)}${fr(t.z2, t.n2)}`; }
 /* Ergebnis-Feld i lesen: Ganze (freiwillig) + Bruch */
 function readRes(i = 0) {
   const R = S.res, ws = R['w' + i], w = ws === '' ? 0 : +ws, z = R['z' + i] === '' ? null : +R['z' + i], n = R['n' + i] === '' ? null : +R['n' + i];
@@ -498,14 +514,19 @@ function evalRes() {
   const L = F[vis - 1];
   return { t, F, vis, last: L, full: !!(L.right && L.fin), right: F[0].right };
 }
+/* Feld idx im Ergebnisbild: Plus = blau, dann orange dazu; Minus = blau, die weggenommenen Teile durchgestrichen */
+function resCell(t, idx, blue, tot) {
+  if (t.minus) return idx < tot ? 'A' : idx < blue ? 'X' : '';
+  return idx < blue ? 'A' : idx < tot ? 'B' : '';
+}
 function resPic(t, K, show) {
   const G = gridFor(t, K), cells = G.R * G.C, tot = t.sum * K / t.L, blue = t.z1 * K / t.n1;
-  const nsq = Math.max(1, Math.ceil(tot / cells));
+  const nsq = Math.max(1, Math.ceil((t.minus ? blue : tot) / cells));
   if (!show) return emptyPic(nsq);
   const list = [];
   for (let k = 0; k < nsq; k++) {
     const c = new Array(cells).fill('');
-    for (let i = 0; i < cells; i++) { const idx = k * cells + i; if (idx < blue) c[i] = 'A'; else if (idx < tot) c[i] = 'B'; }
+    for (let i = 0; i < cells; i++) { const idx = k * cells + i; c[i] = resCell(t, idx, blue, tot); }
     list.push(c);
   }
   return sqs(list, G.R, G.C, G.R, G.C, true);
@@ -529,8 +550,8 @@ function renderRes() {
   if (e.full && !S.earned) { S.earned = true; TREE.p++; save(); renderHeader(); liveQueue(); }
   const G = gridFor(t, K);
   const head = useMid
-    ? `<span class="gfr">${fr(t.z1 * K / t.n1, K, { redD: 1 })}</span><span class="op">+</span><span class="gfr">${fr(t.z2 * K / t.n2, K, { redD: 1 })}</span>`
-    : `<span class="gfr">${fr(t.z1, t.n1)}</span><span class="op">+</span><span class="gfr">${fr(t.z2, t.n2)}</span>`;
+    ? `<span class="gfr">${fr(t.z1 * K / t.n1, K, { redD: 1 })}</span>${opHTML(t)}<span class="gfr">${fr(t.z2 * K / t.n2, K, { redD: 1 })}</span>`
+    : `<span class="gfr">${fr(t.z1, t.n1)}</span>${opHTML(t)}<span class="gfr">${fr(t.z2, t.n2)}</span>`;
   const pics = useMid
     ? `<div class="pic" style="grid-area:2/1">${expPic(t.z1, t.n1, G, t.Ly.p1, 'A')}</div><div class="pic" style="grid-area:2/3">${expPic(t.z2, t.n2, G, t.Ly.p2, 'B')}</div>`
     : `<div class="pic" style="grid-area:2/1">${origPic(t.z1, t.n1, t.Ly.p1, 'a')}</div><div class="pic" style="grid-area:2/3">${origPic(t.z2, t.n2, t.Ly.p2, 'b')}</div>`;
@@ -548,7 +569,7 @@ function renderRes() {
       ${pics}
       <div class="pic" style="grid-row:2;grid-column:5 / span 5;justify-self:start">${resPic(t, K, e.right)}</div>
     </div>`;
-  let h = `<div class="panel"><p class="lead">Addiert die Zähler und tragt euer Ergebnis ein. Kürzt so weit wie möglich und schreibt Ergebnisse größer als 1 als gemischte Zahl.</p>
+  let h = `<div class="panel"><p class="lead">${t.minus ? 'Subtrahiert' : 'Addiert'} die Zähler und tragt euer Ergebnis ein. Kürzt so weit wie möglich und schreibt Ergebnisse größer als 1 als gemischte Zahl.</p>
   <div class="work"><div class="workl">${left}</div>${padHTML()}</div>`;
   const L = e.last;
   if (e.full) h += `<div class="msg good"><b>Perfekt! 🎉</b> Euer Ergebnis ist richtig${L.r.w ? ', vollständig gekürzt und als gemischte Zahl geschrieben' : ' und vollständig gekürzt'}.<br><br>🎁 Dafür bekommt ihr ein <b>Schmuckstück für euren Weihnachtsbaum</b>!</div>`;
@@ -579,12 +600,18 @@ function check() {
     return renderRes();
   }
   const { z1, n1, z2, n2, L } = t;
-  if (r.N * (n1 + n2) === (z1 + z2) * r.D && !r.w) {
+  const A = z1 * t.k1, B = z2 * t.k2;
+  if (t.minus && r.N * L === (A + B) * r.D) {
+    msg = '<b>Achtung, Minus-Aufgabe!</b> Ihr habt die Brüche <b>addiert</b>. Hier wird subtrahiert: erster Bruch <b>minus</b> zweiter Bruch.';
+  } else if (t.minus && z1 !== z2 && r.N * Math.abs(n1 - n2) === Math.abs(z1 - z2) * r.D && !r.w) {
+    msg = '<b>Stopp!</b> Ihr habt Zähler − Zähler und Nenner − Nenner gerechnet. <b>Nenner werden nicht subtrahiert.</b><br>Macht die Brüche zuerst gleichnamig (gleicher Nenner).';
+  } else if (!t.minus && r.N * (n1 + n2) === (z1 + z2) * r.D && !r.w) {
     msg = '<b>Stopp!</b> Ihr habt Zähler + Zähler und Nenner + Nenner gerechnet. <b>Nenner werden nicht addiert.</b><br>Macht die Brüche zuerst gleichnamig (gleicher Nenner).';
   } else if (r.D % L === 0) {
     const k = r.D / L;
-    if (r.N === (z1 + z2) * k || r.N === z1 + z2) msg = `Der Nenner ${r.D} passt. Aber beim Erweitern müsst ihr <b>Zähler und Nenner</b> mit derselben Zahl multiplizieren. Prüft eure Zähler.`;
-    else msg = `Der Nenner ${r.D} passt! Prüft noch einmal, wie ihr die <b>Zähler addiert</b> habt${r.w ? ' – und ob die Ganzen stimmen' : ''}.`;
+    const zz = t.minus ? z1 - z2 : z1 + z2;
+    if (r.N === zz * k || r.N === zz) msg = `Der Nenner ${r.D} passt. Aber beim Erweitern müsst ihr <b>Zähler und Nenner</b> mit derselben Zahl multiplizieren. Prüft eure Zähler.`;
+    else msg = `Der Nenner ${r.D} passt! Prüft noch einmal, wie ihr die <b>Zähler ${t.verbt}</b> habt${r.w ? ' – und ob die Ganzen stimmen' : ''}.`;
   } else if (!r.w && (r.D % n1 !== 0 || r.D % n2 !== 0)) {
     msg = `Der Nenner ${r.D} passt nicht: Er muss durch <b>${n1}</b> und durch <b>${n2}</b> teilbar sein.`;
   } else msg = 'Leider noch nicht richtig. Rechnet noch einmal nach.';
@@ -601,7 +628,7 @@ function card1(t) {
   const b = fracCells(t.z2, t.n2, Ly.p2[0], Ly.p2[1], Ly.p2[0], Ly.p2[1], 'b');
   return `<div class="ch c1"><b>1</b>Aufgabe</div>
   <div class="pair"><div class="fv"><span class="big">${fr(t.z1, t.n1)}</span>${sqs(a, Ly.p1[0], Ly.p1[1], Ly.p1[0], Ly.p1[1], false)}</div>
-  <span class="opx">+</span>
+  <span class="opx${t.minus ? ' minus' : ''}">${t.op}</span>
   <div class="fv"><span class="big">${fr(t.z2, t.n2)}</span>${sqs(b, Ly.p2[0], Ly.p2[1], Ly.p2[0], Ly.p2[1], false)}</div></div>
   <div class="txt" style="text-align:center;margin-top:8px">Die Nenner sind verschieden.<br>Die Teile sind verschieden groß.</div>`;
 }
@@ -624,14 +651,14 @@ function card2(t) {
     <div class="mults">${ms.map(m => `<span class="${m % small === 0 ? 'y' : 'n'}">${m}</span>`).join('')}</div>
     <div class="calc">kgV = <b>${L}</b></div>`;
   }
-  h += `<div class="exp">${expHTML(t.z1, n1, k1)}<span class="op">+</span>${expHTML(t.z2, n2, k2)}</div>`;
+  h += `<div class="exp">${expHTML(t.z1, n1, k1)}${opHTML(t)}${expHTML(t.z2, n2, k2)}</div>`;
   const parts = [];
   if (k1 > 1) parts.push(`${fr(t.z1, n1)} mit <span class="k">${k1}</span>`);
   if (k2 > 1) parts.push(`${fr(t.z2, n2)} mit <span class="k">${k2}</span>`);
   h += `<div class="note" style="font-size:15px;margin-top:10px">Erweitern: ${parts.join(' und ')}.<br>Zähler <b>und</b> Nenner mal dieselbe Zahl.</div>`;
   if (S.mtries && MID_ORDER.every(k => S.mid[k] !== '')) {
     const m = S.mid;
-    h += `<div class="own">Euer Zwischenschritt:<br>${fr(m.a, m.k)} + ${fr(m.b, m.k)} ${S.mdone ? '<span style="color:var(--ok);font-weight:700">✓ richtig</span>' : '<span style="color:var(--bad);font-weight:700">✗ noch falsch</span>'}</div>`;
+    h += `<div class="own">Euer Zwischenschritt:<br>${fr(m.a, m.k)} ${t.op} ${fr(m.b, m.k)} ${S.mdone ? '<span style="color:var(--ok);font-weight:700">✓ richtig</span>' : '<span style="color:var(--bad);font-weight:700">✗ noch falsch</span>'}</div>`;
   }
   return h;
 }
@@ -639,18 +666,17 @@ function card3(t) {
   const { Ly } = t;
   const a = fracCells(t.z1, t.n1, Ly.R, Ly.C, Ly.p1[0], Ly.p1[1], 'A');
   const b = fracCells(t.z2, t.n2, Ly.R, Ly.C, Ly.p2[0], Ly.p2[1], 'B');
-  return `<div class="ch c3"><b>3</b>Gleichnamige Brüche addieren</div>
+  return `<div class="ch c3"><b>3</b>Gleichnamige Brüche ${t.verb}</div>
   <div class="pair"><div class="fv"><span class="big">${fr(t.z1 * t.k1, t.L, { redD: 1 })}</span>${sqs(a, Ly.R, Ly.C, Ly.p1[0], Ly.p1[1], true)}</div>
-  <span class="opx">+</span>
+  <span class="opx${t.minus ? ' minus' : ''}">${t.op}</span>
   <div class="fv"><span class="big">${fr(t.z2 * t.k2, t.L, { redD: 1 })}</span>${sqs(b, Ly.R, Ly.C, Ly.p2[0], Ly.p2[1], true)}</div></div>
-  <div class="txt" style="text-align:center;margin-top:8px">Jetzt sind alle Teile gleich groß.<br>Zähler addieren: ${t.z1 * t.k1} + ${t.z2 * t.k2} = <b>${t.sum}</b><br>Der Nenner <b class="red">${t.L}</b> bleibt.</div>`;
+  <div class="txt" style="text-align:center;margin-top:8px">Jetzt sind alle Teile gleich groß.<br>Zähler ${t.verb}: ${t.z1 * t.k1} ${t.op} ${t.z2 * t.k2} = <b>${t.sum}</b><br>Der Nenner <b class="red">${t.L}</b> bleibt.</div>`;
 }
 function card4(t) {
-  const { Ly, L } = t, nsq = Math.max(1, Math.ceil(t.sum / L));
-  const blue = t.z1 * t.k1, list = [];
+  const { Ly, L } = t, blue = t.z1 * t.k1, nsq = Math.max(1, Math.ceil((t.minus ? blue : t.sum) / L)), list = [];
   for (let k = 0; k < nsq; k++) {
     const cells = new Array(L).fill('');
-    for (let i = 0; i < L; i++) { const idx = k * L + i; if (idx < blue) cells[i] = 'A'; else if (idx < t.sum) cells[i] = 'B'; }
+    for (let i = 0; i < L; i++) cells[i] = resCell(t, k * L + i, blue, t.sum);
     list.push(cells);
   }
   const s = simplest(t);
@@ -662,6 +688,7 @@ function card4(t) {
   if (s.g > 1) notes.push(`Kürzen: Zähler und Nenner durch <b>${s.g}</b> teilen.`);
   if (s.N >= s.D) notes.push(s.r === 0 ? `Das sind genau <b>${s.w}</b> Ganze.` : `Mehr als ein Ganzes: ${s.w} Ganzes und ${fr(s.r, s.D)}.`);
   if (!notes.length) notes.push('Kürzen geht nicht mehr.');
+  if (t.minus) notes.unshift(`Von ${t.z1 * t.k1} Teilen werden ${t.z2 * t.k2} weggenommen (durchgestrichen).`);
   h += `<div class="note" style="font-size:15px">${notes.join('<br>')}</div>`;
   const e = evalRes();
   if (!e.F[0].r.err && (S.tries || e.right)) {
@@ -885,11 +912,12 @@ function renderColors() {
 }
 function openSet() {
   renderColors();
-  $('#optRand').checked = CFG.rand; $('#optMid').checked = CFG.mid;
+  $('#optRand').checked = CFG.rand; $('#optMid').checked = CFG.mid; $('#optMinus').checked = CFG.minus;
   $('#dlg').showModal();
 }
 $('#optRand').onchange = e => { CFG.rand = e.target.checked; save(); };
 $('#optMid').onchange = e => { CFG.mid = e.target.checked; save(); };
+$('#optMinus').onchange = e => { CFG.minus = e.target.checked; save(); };
 $('#dlg').addEventListener('close', render);
 $('#snow').innerHTML = Array.from({ length: 26 }, () => `<span style="left:${(Math.random() * 100).toFixed(1)}%;font-size:${(12 + Math.random() * 16).toFixed(0)}px;animation-duration:${(9 + Math.random() * 10).toFixed(1)}s;animation-delay:-${(Math.random() * 18).toFixed(1)}s;opacity:${(.45 + Math.random() * .4).toFixed(2)}">❄</span>`).join('');
 $('#nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') setName(); });
