@@ -152,6 +152,7 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
 <div id="ovl"></div>
 
 <script src="baum.js"></script>
+<script src="mqtt.js"></script>
 <script src="markt.js"></script>
 <script>
 'use strict';
@@ -270,12 +271,15 @@ let ROOM = null, KIDS = {}, HIDE = {};
 try { ROOM = localStorage.getItem('bw_teacher_room'); } catch (e) {}
 if (!ROOM || !/^[a-z0-9]{8,32}$/.test(ROOM)) newRoom(false);
 function newRoom(reload = true) {
+  /* alte Stunde: gespeicherte Stände auf dem Server löschen (leere „retained“-Nachricht) */
+  const oldRoom = ROOM, oldIds = Object.keys(KIDS);
+  if (reload && oldRoom && typeof CLIS !== 'undefined') CLIS.forEach(c => oldIds.forEach(id => c.publish(MQTT_TOPIC(oldRoom) + '/' + id, '', true)));
   ROOM = rid(16); KIDS = {}; HIDE = {};
   try {
     localStorage.setItem('bw_teacher_room', ROOM); localStorage.removeItem('bw_teacher_kids'); localStorage.removeItem('bw_teacher_hide');
     const m = JSON.parse(localStorage.getItem('bw_market') || '{}'); m.mood = 0; m.stage = 0; m.paused = false; localStorage.setItem('bw_market', JSON.stringify(m));
   } catch (e) {}
-  if (reload) location.reload();
+  if (reload) setTimeout(() => location.reload(), oldIds.length ? 1200 : 0);
 }
 try { KIDS = JSON.parse(localStorage.getItem('bw_teacher_kids') || '{}'); HIDE = JSON.parse(localStorage.getItem('bw_teacher_hide') || '{}'); } catch (e) {}
 const saveKids = () => { try { localStorage.setItem('bw_teacher_kids', JSON.stringify(KIDS)); localStorage.setItem('bw_teacher_hide', JSON.stringify(HIDE)); } catch (e) {} };
@@ -313,7 +317,7 @@ function showQR() {
 }
 showQR();
 
-/* ================= Empfang über ntfy.sh ================= */
+/* ================= Empfang über öffentliche MQTT-Server (alle gleichzeitig, die iPads nutzen den ersten erreichbaren) ================= */
 function take(msg, time) {
   let d;
   try { d = JSON.parse(msg); } catch (e) { return false; }
@@ -322,20 +326,17 @@ function take(msg, time) {
   if (old && old.s >= (+d.s || 0)) { return false; }
   const items = Array.isArray(d.i) ? d.i.filter(a => Array.isArray(a) && ORNBY[a[0]] && isFinite(a[1]) && isFinite(a[2]))
     .slice(0, 150).map(a => ({ o: a[0], x: Math.max(0, Math.min(400, +a[1])), y: Math.max(0, Math.min(440, +a[2])) })) : [];
-  KIDS[d.id] = { n: String(d.n || '?').slice(0, 30), s: +d.s || 0, ok: Math.max(0, +d.ok || 0), t: Math.max(0, +d.t || 0), p: Math.max(0, +d.p || 0), items, time: time || Date.now() / 1000 };
+  KIDS[d.id] = { n: String(d.n || '?').slice(0, 30), s: +d.s || 0, ok: Math.max(0, +d.ok || 0), t: Math.max(0, +d.t || 0), p: Math.max(0, +d.p || 0), items, time: isFinite(d.ts) && d.ts > 0 ? Math.min(+d.ts, Date.now() / 1000) : (time || Date.now() / 1000) };
   return true;
 }
-let es = null, rt = null;
+let CLIS = [], rt = null;
 function connect() {
-  if (es) es.close();
   setLive('', 'Verbinde …');
-  es = new EventSource('https://ntfy.sh/bwb' + ROOM + '/sse?since=all');
-  es.onopen = () => setLive('ok', 'Live');
-  es.onmessage = ev => {
-    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.event === 'message' && take(m.message, m.time)) { saveKids(); clearTimeout(rt); rt = setTimeout(render, 150); }
-  };
-  es.onerror = () => setLive('err', 'Verbindung unterbrochen – versuche erneut …');
+  const upd = () => { const n = CLIS.filter(c => c.ready()).length; if (n) setLive('ok', 'Live'); else setLive('err', 'Verbindung unterbrochen – versuche erneut …'); };
+  CLIS = MQTT_BROKERS.map(b => mqttClient({
+    brokers: [b], subscribe: [MQTT_TOPIC(ROOM) + '/+'], onState: () => setTimeout(upd, 0),
+    onMessage: (topic, text) => { if (take(text)) { saveKids(); clearTimeout(rt); rt = setTimeout(render, 150); } }
+  }));
 }
 function setLive(c, t) { $('#dot').className = c; $('#liveTxt').textContent = t; }
 

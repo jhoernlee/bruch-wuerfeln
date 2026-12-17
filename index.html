@@ -263,6 +263,7 @@ main{position:relative;z-index:1}
 </dialog>
 
 <script src="baum.js"></script>
+<script src="mqtt.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -863,9 +864,8 @@ function placeOrn(ev) {
 function openTree(from) { S.treeFrom = from; S.phase = 'tree'; S.placed = []; S.treeMsg = null; render(); scrollTo(0, 0); }
 
 
-/* ---------- Live-Verbindung zur Lehrer-Ansicht (über ntfy.sh, nur wenn per QR-Link gestartet) ---------- */
-const NTFY = 'https://ntfy.sh/';
-let LIVE = { room: null, name: '', id: '', seq: 0, st: 'off', timer: null };
+/* ---------- Live-Verbindung zur Lehrer-Ansicht (über einen öffentlichen MQTT-Server, nur wenn per QR-Link gestartet) ---------- */
+let LIVE = { room: null, name: '', id: '', seq: 0, st: 'off', timer: null, cli: null };
 function saveLive() { try { localStorage.setItem('bw_live', JSON.stringify({ room: LIVE.room, name: LIVE.name, id: LIVE.id, seq: LIVE.seq })); } catch (e) {} }
 function rid(n) { const a = 'abcdefghijkmnpqrstuvwxyz23456789', b = new Uint8Array(n); crypto.getRandomValues(b); return Array.from(b, x => a[x % a.length]).join(''); }
 function initLive() {
@@ -881,7 +881,7 @@ function initLive() {
   } else if (old.room) Object.assign(LIVE, { room: old.room, name: old.name || '', id: old.id || rid(10), seq: old.seq || 0 });
   if (!LIVE.room) return;
   $('#btnName').hidden = false;
-  $('#privHint').textContent = 'Euer Name und euer Baum werden für die Lehrer-Ansicht über den Dienst ntfy.sh übertragen (nach 12 Stunden gelöscht). Alles andere bleibt auf diesem iPad.';
+  $('#privHint').textContent = 'Euer Name und euer Baum werden für die Lehrer-Ansicht über einen öffentlichen Nachrichten-Server (shiftr.io bzw. HiveMQ) übertragen. Alles andere bleibt auf diesem iPad.';
   liveDot();
   if (!LIVE.name) askName(); else liveQueue(1500);
 }
@@ -902,21 +902,20 @@ function liveDot() {
   $('#liveDot').title = { ok: 'Übertragen', wait: 'Wird gleich übertragen', err: 'Keine Verbindung – wird erneut versucht', off: '' }[LIVE.st];
 }
 function liveSnap() {
-  return JSON.stringify({ v: 1, id: LIVE.id, n: LIVE.name, s: ++LIVE.seq, ok: TREE.items.length + TREE.p, t: STATS.r, p: TREE.p, i: TREE.items.slice(0, 150).map(it => [it.o, it.x, it.y]) });
+  return JSON.stringify({ v: 1, id: LIVE.id, n: LIVE.name, s: ++LIVE.seq, ts: Math.floor(Date.now() / 1000), ok: TREE.items.length + TREE.p, t: STATS.r, p: TREE.p, i: TREE.items.slice(0, 150).map(it => [it.o, it.x, it.y]) });
 }
-/* Änderungen sammeln und höchstens alle paar Sekunden senden (ntfy.sh erlaubt 250 Nachrichten pro Tag und Internetanschluss) */
-function liveQueue(delay = 15000) {
+/* Änderungen kurz sammeln und dann senden */
+function liveQueue(delay = 3000) {
   if (!LIVE.room || !LIVE.name) return;
   clearTimeout(LIVE.timer); LIVE.st = 'wait'; liveDot();
   LIVE.timer = setTimeout(liveSend, delay);
 }
 async function liveSend(keep) {
   clearTimeout(LIVE.timer); LIVE.timer = null;
-  try {
-    const r = await fetch(NTFY + 'bwb' + LIVE.room, { method: 'POST', body: liveSnap(), keepalive: !!keep });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    LIVE.st = 'ok';
-  } catch (e) { LIVE.st = 'err'; LIVE.timer = setTimeout(liveSend, 60000); }
+  if (!LIVE.cli) LIVE.cli = mqttClient({ onState: st => { LIVE.st = st === 'ok' ? 'ok' : 'err'; liveDot(); } }); /* beim Verbinden wird Wartendes sofort nachgeschickt */
+  /* „retained“: der Server hebt den letzten Stand auf, die Lehrer-Ansicht bekommt ihn auch später noch */
+  const sent = LIVE.cli.publish(MQTT_TOPIC(LIVE.room) + '/' + LIVE.id, liveSnap(), true);
+  LIVE.st = sent ? 'ok' : 'wait';
   saveLive(); liveDot();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && LIVE.timer && LIVE.st === 'wait') liveSend(true); });
