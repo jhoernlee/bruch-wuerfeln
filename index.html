@@ -296,6 +296,13 @@ if (!['mix', 'mit', 'ohne', 'nur'].includes(CFG.vis)) CFG.vis = 'mix';
 if (!['mix', 'quadrat', 'kreis', 'streifen', 'zahlenstrahl'].includes(CFG.shape)) CFG.shape = 'mix';
 CFG.who = 'echt'; /* „App würfelt“ gibt es nicht mehr – dafür unten „Zufällig würfeln“ */
 const SHAPES = { quadrat: '⬛ Quadrat', kreis: '⚪ Kreis', streifen: '▭ Streifen', zahlenstrahl: '↦ Zahlenstrahl' };
+/* Wörter je Darstellung: [ein …, in allen …, eines …, Satz für mehrere Ganze] */
+const SHW = {
+  quadrat: ['<b>ein</b> Quadrat', 'in allen Quadraten', 'eines Quadrats', 'Bei mehreren Quadraten zählt ihr alle zusammen.'],
+  kreis: ['<b>ein</b> Kreis', 'in allen Kreisen', 'eines Kreises', 'Bei mehreren Kreisen zählt ihr alle zusammen.'],
+  streifen: ['<b>ein</b> Streifen', 'in allen Streifen', 'eines Streifens', 'Bei mehreren Streifen zählt ihr alle zusammen.'],
+  zahlenstrahl: ['die Strecke von 0 bis 1', 'auf allen Abschnitten (0 bis 1, 1 bis 2, …)', 'der Strecke von 0 bis 1', 'Geht der Balken über 1 hinaus, zählt ihr alle Teile zusammen.']
+};
 const MAXF = 4; /* so viele Fehlversuche beim Ergebnis, danach nur noch Lösungsweg */
 let HIST = [];
 try { HIST = JSON.parse(localStorage.getItem('bw_hist') || '[]'); if (!Array.isArray(HIST)) HIST = []; } catch (e) {}
@@ -474,7 +481,7 @@ function gHTML(key) {
 function renderPicTask() {
   const t = task(), done = S.gfb && S.gfb.ok;
   let h = `<div class="panel rollwrap"><div class="rollmain">${optsHTML()}
-  <p class="lead">🖼️ <b>Bild-Aufgabe (${SHAPES[S.shape]}):</b> Welche Aufgabe zeigen die Bilder? Tippt auf ein Kästchen und dann auf die Zahl. Bei mehreren Quadraten zählt ihr alle zusammen.</p>
+  <p class="lead">🖼️ <b>Bild-Aufgabe (${SHAPES[S.shape]}):</b> Welche Aufgabe zeigen die Bilder? Tippt auf ein Kästchen und dann auf die Zahl. ${SHW[S.shape][3]}</p>
   <div class="pictask">
     <div class="pic" style="grid-area:1/1">${origPic(t.z1, t.n1, t.Ly.p1, 'A')}</div><div class="pic" style="grid-area:1/3">${origPic(t.z2, t.n2, t.Ly.p2, 'B')}</div>
     <div class="fcol" style="grid-area:2/1">${gHTML('z1')}<div class="bar"></div>${gHTML('n1')}</div>
@@ -500,11 +507,11 @@ function checkPic() {
     const z = 'z' + i, n = 'n' + i, nm = i === 1 ? 'linken' : 'rechten', NM = i === 1 ? 'Linkes' : 'Rechtes';
     if (g[z] === v[n] && g[n] === v[z] && v[z] !== v[n]) tips.push(`Beim <b>${nm}</b> Bild sind Zähler und Nenner vertauscht.`);
     else {
-      if (S.gbad[n]) tips.push(`<b>${NM} Bild, Nenner:</b> In wie viele gleich große Teile ist <b>ein</b> Quadrat geteilt?`);
-      if (S.gbad[z]) tips.push(`<b>${NM} Bild, Zähler:</b> Wie viele Teile sind gefärbt?${v[z] > v[n] ? ' Zählt in allen Quadraten.' : ''}`);
+      if (S.gbad[n]) tips.push(`<b>${NM} Bild, Nenner:</b> In wie viele gleich große Teile ist ${SHW[S.shape][0]} geteilt?`);
+      if (S.gbad[z]) tips.push(`<b>${NM} Bild, Zähler:</b> Wie viele Teile sind gefärbt?${v[z] > v[n] ? ` Zählt ${SHW[S.shape][1]}.` : ''}`);
     }
   });
-  S.gfb = { cls: 'bad', msg: tips.join('<br>') + '<br><span style="font-size:15px">Nenner = Anzahl gleich großer Teile eines Quadrats · Zähler = Anzahl gefärbter Teile</span>' };
+  S.gfb = { cls: 'bad', msg: tips.join('<br>') + `<br><span style="font-size:15px">Nenner = Anzahl gleich großer Teile ${SHW[S.shape][2]} · Zähler = Anzahl gefärbter Teile</span>` };
   renderRoll();
 }
 function renderRoll() {
