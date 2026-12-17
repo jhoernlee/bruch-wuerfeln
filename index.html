@@ -75,6 +75,9 @@ main{max-width:1200px;margin:0 auto;padding:18px}
 .pictask .pic{margin-bottom:6px}
 .pictask .plus{align-self:center}
 .nopics .pic{display:none}
+.sqs.streifen,.sqs.zahlenstrahl{flex-direction:column;align-items:center}
+.phsq.kreis{border-radius:50%}
+.pad.locked{opacity:.35;pointer-events:none}
 .pad button.wide{grid-column:span 2;font-size:20px}
 .msg{margin:16px auto 0;max-width:720px;border-radius:12px;padding:12px 16px;font-size:18px;line-height:1.45;text-align:center}
 .msg.warn{background:#fff4d6;border:1px solid #f1c75b}
@@ -135,6 +138,10 @@ main{max-width:1200px;margin:0 auto;padding:18px}
 .pad.res{grid-template-columns:repeat(6,78px)}
 /* Kärtchen */
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card .fv{min-width:0;flex:1}
+.card .sqs{max-width:100%}
+.card .sqs svg{max-width:100%;height:auto}
 @media (max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}}
 .card{background:var(--panel);border:2px dashed #9aa1b2;border-radius:14px;padding:12px 12px 16px;min-height:330px;display:flex;flex-direction:column}
 .card.hidden{border-style:dashed;background:var(--panel2);align-items:center;justify-content:center;color:var(--muted);font-size:18px;cursor:pointer}
@@ -253,6 +260,12 @@ main{position:relative;z-index:1}
     <option value="mit">immer mit Bildern</option>
     <option value="ohne">immer ohne Bilder</option>
     <option value="nur">immer Bild-Aufgabe (Aufgabe zum Bild aufschreiben)</option></select></label>
+  <label style="display:block">Darstellungsform:<br><select id="optShape" style="font-size:17px;padding:6px;margin-top:4px;max-width:100%">
+    <option value="mix">gemischt – jede Runde zufällig</option>
+    <option value="quadrat">immer Quadrat</option>
+    <option value="kreis">immer Kreis</option>
+    <option value="streifen">immer Streifen (Rechteck)</option>
+    <option value="zahlenstrahl">immer Zahlenstrahl</option></select></label>
   <label><input type="checkbox" id="optMinus"> Minus-Aufgaben: automatisch subtrahieren, wenn der erste Bruch größer ist</label>
   <label><input type="checkbox" id="optMid"> Zwischenschritt abfragen (gemeinsamer Nenner, erweiterte Brüche)</label>
   <p class="hint" id="privHint">Alles wird nur auf diesem iPad gespeichert. Es werden keine Daten verschickt.</p>
@@ -262,8 +275,8 @@ main{position:relative;z-index:1}
   </div>
 </dialog>
 
-<script src="baum.js"></script>
-<script src="mqtt.js"></script>
+<script src="baum.js?v=20261217"></script>
+<script src="mqtt.js?v=20261217"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -272,7 +285,7 @@ const lcm = (a, b) => a / gcd(a, b) * b;
 
 const COLORS = { rot: '#dc2626', orange: '#ea7a1a', lila: '#8b5cf6', rosa: '#ec4899', weiss: '#ffffff', schwarz: '#1f2937', grau: '#9ca3af', braun: '#8b5a2b' };
 const LIGHT = { weiss: 1, grau: 1 };
-const DEF = { c4: 'rot', imp: false, step: true, mid: true, minus: true, who: 'echt', max: 10, lvl: 'schwer', vis: 'mix' };
+const DEF = { c4: 'rot', imp: false, step: true, mid: true, minus: true, who: 'echt', max: 10, lvl: 'schwer', vis: 'mix', shape: 'mix' };
 let CFG = Object.assign({}, DEF);
 let STATS = { r: 0, ok: 0 };
 let TREE = { items: [], p: 0 };
@@ -280,6 +293,13 @@ try { Object.assign(CFG, JSON.parse(localStorage.getItem('bw_cfg') || '{}')); ST
 if (![6, 10].includes(CFG.max)) CFG.max = 10;
 if (!['leicht', 'mittel', 'schwer'].includes(CFG.lvl)) CFG.lvl = 'schwer';
 if (!['mix', 'mit', 'ohne', 'nur'].includes(CFG.vis)) CFG.vis = 'mix';
+if (!['mix', 'quadrat', 'kreis', 'streifen', 'zahlenstrahl'].includes(CFG.shape)) CFG.shape = 'mix';
+CFG.who = 'echt'; /* „App würfelt“ gibt es nicht mehr – dafür unten „Zufällig würfeln“ */
+const SHAPES = { quadrat: '⬛ Quadrat', kreis: '⚪ Kreis', streifen: '▭ Streifen', zahlenstrahl: '↦ Zahlenstrahl' };
+const MAXF = 4; /* so viele Fehlversuche beim Ergebnis, danach nur noch Lösungsweg */
+let HIST = [];
+try { HIST = JSON.parse(localStorage.getItem('bw_hist') || '[]'); if (!Array.isArray(HIST)) HIST = []; } catch (e) {}
+const saveHist = () => { try { localStorage.setItem('bw_hist', JSON.stringify(HIST)); } catch (e) {} };
 const save = () => { try { localStorage.setItem('bw_cfg', JSON.stringify(CFG)); localStorage.setItem('bw_stats', JSON.stringify(STATS)); localStorage.setItem('bw_tree', JSON.stringify(TREE)); } catch (e) {} };
 
 const NF = 3; /* höchstens 3 Ergebnis-Felder hintereinander */
@@ -288,9 +308,10 @@ const S = { phase: 'roll', v: { z1: null, n1: null, z2: null, n2: null }, sel: '
 const ORDER = ['z1', 'n1', 'z2', 'n2'];
 /* Darstellung dieser Runde: mit Bildern, ohne Bilder oder Bild-Aufgabe („nur“) */
 function pickVm() { const o = ['mit', 'ohne', 'nur']; return CFG.vis === 'mix' ? o[Math.floor(Math.random() * 3)] : CFG.vis; }
-const appRolls = () => CFG.who === 'app' || S.vm === 'nur';
+function pickShape() { const o = Object.keys(SHAPES); return CFG.shape === 'mix' ? o[Math.floor(Math.random() * o.length)] : CFG.shape; }
+const appRolls = () => S.vm === 'nur';
 const emptyGuess = () => ({ z1: null, n1: null, z2: null, n2: null });
-Object.assign(S, { vm: pickVm(), guess: emptyGuess(), gsel: 'z1', gbad: {}, gfb: null, anim: false });
+Object.assign(S, { vm: pickVm(), shape: pickShape(), fails: 0, mfails: 0, solSeen: false, logged: false, guess: emptyGuess(), gsel: 'z1', gbad: {}, gfb: null, anim: false });
 const DIE = {
   z1: { c: () => 'var(--dz1)', l: 'Zähler 1 · grün', light: () => false },
   n1: { c: () => 'var(--dn1)', l: 'Nenner 1 · blau', light: () => false },
@@ -344,8 +365,59 @@ function svgSq(size, R, C, cells, pr, pc, fine) {
 }
 let SMALL = false; /* kleinere Bilder auf den Eingabe-Seiten */
 function sqSize() { return 84; } /* alle Quadrate überall gleich groß */
+/* Kreis, Streifen, Zahlenstrahl: die Felder werden Teil für Teil der Reihe nach gelesen
+   (ein Teil des ursprünglichen Bruchs = m Felder, dort dicke Linie) */
+const f2 = v => Math.round(v * 100) / 100;
+function svgLin(sh, seq, m, fine, w) {
+  const N = seq.length, F = c => FILL[c || ''], lc = maj => maj ? '#374151' : '#a9b0bd';
+  const cross = (x, y, r, wd) => `<path d="M${f2(x - r)},${f2(y - r)}L${f2(x + r)},${f2(y + r)}M${f2(x + r)},${f2(y - r)}L${f2(x - r)},${f2(y + r)}" stroke="var(--B)" stroke-width="${wd}" stroke-linecap="round"/>`;
+  let s = '';
+  if (sh === 'kreis') {
+    const R = 42, c = R + 3, V = 2 * R + 6;
+    s = `<svg width="${V}" height="${V}" viewBox="0 0 ${V} ${V}">`;
+    const ang = j => -Math.PI / 2 + 2 * Math.PI * j / N, px = (a, r) => f2(c + r * Math.cos(a)), py = (a, r) => f2(c + r * Math.sin(a));
+    if (N === 1) s += `<circle cx="${c}" cy="${c}" r="${R}" fill="${F(seq[0])}"/>`;
+    else for (let j = 0; j < N; j++) { const a0 = ang(j), a1 = ang(j + 1); s += `<path d="M${c},${c} L${px(a0, R)},${py(a0, R)} A${R},${R} 0 0 1 ${px(a1, R)},${py(a1, R)} Z" fill="${F(seq[j])}"/>`; }
+    if (N > 1) for (let j = 0; j < N; j++) { const maj = j % m === 0; if (maj || fine) s += `<line x1="${c}" y1="${c}" x2="${px(ang(j), R)}" y2="${py(ang(j), R)}" stroke="${lc(maj)}" stroke-width="${maj ? 2 : 1}"/>`; }
+    seq.forEach((v, j) => { if (v === 'X') { const a = ang(j + .5); s += cross(+px(a, R * .64), +py(a, R * .64), Math.max(2, Math.min(7, R * Math.sin(Math.PI / N) * .45)), 1.8); } });
+    s += `<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#374151" stroke-width="2.5"/>`;
+  } else if (sh === 'streifen') {
+    const W = 124, H = 36, cw = W / N;
+    s = `<svg width="${W + 4}" height="${H + 4}" viewBox="-2 -2 ${W + 4} ${H + 4}">`;
+    seq.forEach((v, j) => { if (v) s += `<rect x="${f2(j * cw)}" y="0" width="${f2(cw + .3)}" height="${H}" fill="${F(v)}"/>`; if (v === 'X') s += cross(j * cw + cw / 2, H / 2, Math.min(cw, H) * .3, 1.8); });
+    for (let j = 1; j < N; j++) { const maj = j % m === 0; if (maj || fine) s += `<line x1="${f2(j * cw)}" x2="${f2(j * cw)}" y1="0" y2="${H}" stroke="${lc(maj)}" stroke-width="${maj ? 2 : 1}"/>`; }
+    s += `<rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#374151" stroke-width="2.5"/>`;
+  } else {
+    const U = 118, x0 = 12, ay = 34, st = U / N;
+    s = `<svg width="${U + 34}" height="58" viewBox="0 0 ${U + 34} 58">`;
+    for (let i = 0; i < N;) {
+      const v = seq[i]; if (!v) { i++; continue; }
+      let j = i; while (j < N && seq[j] === v) j++;
+      s += `<rect x="${f2(x0 + i * st)}" y="7" width="${f2((j - i) * st)}" height="14" rx="3" fill="${F(v)}" stroke="#374151" stroke-width="1"/>`;
+      if (v === 'X') s += `<line x1="${f2(x0 + i * st + 2)}" y1="20" x2="${f2(x0 + j * st - 2)}" y2="8" stroke="var(--B)" stroke-width="2"/>`;
+      i = j;
+    }
+    s += `<line x1="${x0 - 6}" y1="${ay}" x2="${x0 + U + 14}" y2="${ay}" stroke="#374151" stroke-width="2"/><path d="M${x0 + U + 21},${ay} l-9,-5 v10 Z" fill="#374151"/>`;
+    for (let t = 0; t <= N; t++) {
+      const end = t === 0 || t === N, maj = t % m === 0;
+      if (!(end || maj || fine)) continue;
+      const hh = end ? 10 : maj ? 7 : 4;
+      s += `<line x1="${f2(x0 + t * st)}" x2="${f2(x0 + t * st)}" y1="${ay - hh}" y2="${ay + hh}" stroke="#374151" stroke-width="${end ? 2.5 : maj ? 1.8 : 1}"/>`;
+    }
+    s += `<text x="${x0}" y="${ay + 23}" font-size="14" font-weight="700" text-anchor="middle" fill="#1b1f2a">${w}</text><text x="${x0 + U}" y="${ay + 23}" font-size="14" font-weight="700" text-anchor="middle" fill="#1b1f2a">${w + 1}</text>`;
+  }
+  return s + '</svg>';
+}
 function sqs(list, R, C, pr, pc, fine) {
-  const size = sqSize(list.length);
+  const size = sqSize(list.length), sh = S.shape || 'quadrat';
+  if (sh !== 'quadrat') {
+    const hr = R / pr, wc = C / pc;
+    return `<div class="sqs ${sh}">${list.map((cells, w) => {
+      const seq = [];
+      for (let p = 0; p < pr * pc; p++) { const pi = Math.floor(p / pc), pj = p % pc; for (let r = pi * hr; r < (pi + 1) * hr; r++) for (let c = pj * wc; c < (pj + 1) * wc; c++) seq.push(cells[r * C + c]); }
+      return svgLin(sh, seq, hr * wc, fine, w);
+    }).join('')}</div>`;
+  }
   return `<div class="sqs">${list.map(cells => svgSq(size, R, C, cells, pr, pc, fine)).join('')}</div>`;
 }
 
@@ -389,7 +461,7 @@ function dieHTML(key, big = true) {
 }
 function optsHTML() {
   const seg = (key, list) => `<span class="og">${list.map(([v, l]) => `<button data-opt="${key}" data-val="${v}" class="${String(CFG[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</span>`;
-  return `<div class="opts">${seg('who', [['echt', '✋ Echte Würfel'], ['app', '📱 App würfelt']])}${seg('max', [[6, 'Würfel 1–6'], [10, 'Würfel 1–10']])}${seg('lvl', [['leicht', 'leicht'], ['mittel', 'mittel'], ['schwer', 'schwer']])}</div>`;
+  return `<div class="opts">${seg('max', [[6, 'Würfel 1–6'], [10, 'Würfel 1–10']])}${seg('lvl', [['leicht', 'leicht'], ['mittel', 'mittel'], ['schwer', 'schwer']])}</div>`;
 }
 const padNums = () => `<div class="pad${CFG.max === 6 ? ' p6' : ''}">${Array.from({ length: CFG.max }, (_, i) => `<button data-num="${i + 1}">${i + 1}</button>`).join('')}</div>`;
 /* Bild-Aufgabe: Bilder sind gegeben, die Kinder schreiben die Aufgabe dazu */
@@ -402,7 +474,7 @@ function gHTML(key) {
 function renderPicTask() {
   const t = task(), done = S.gfb && S.gfb.ok;
   let h = `<div class="panel rollwrap"><div class="rollmain">${optsHTML()}
-  <p class="lead">🖼️ <b>Bild-Aufgabe:</b> Welche Aufgabe zeigen die Bilder? Tippt auf ein Kästchen und dann auf die Zahl. Bei mehreren Quadraten zählt ihr alle zusammen.</p>
+  <p class="lead">🖼️ <b>Bild-Aufgabe (${SHAPES[S.shape]}):</b> Welche Aufgabe zeigen die Bilder? Tippt auf ein Kästchen und dann auf die Zahl. Bei mehreren Quadraten zählt ihr alle zusammen.</p>
   <div class="pictask">
     <div class="pic" style="grid-area:1/1">${origPic(t.z1, t.n1, t.Ly.p1, 'A')}</div><div class="pic" style="grid-area:1/3">${origPic(t.z2, t.n2, t.Ly.p2, 'B')}</div>
     <div class="fcol" style="grid-area:2/1">${gHTML('z1')}<div class="bar"></div>${gHTML('n1')}</div>
@@ -440,8 +512,9 @@ function renderRoll() {
   const c = checkDice(), mi = c.ok && isMinus(), flip = mi && S.opShown !== '−';
   S.opShown = mi ? '−' : '+';
   let h = `<div class="panel rollwrap"><div class="rollmain">${optsHTML()}
-  ${S.vm === 'ohne' ? '<div class="vmtag">🙈 Diesmal <b>ohne Bilder</b>: Stellt euch die Teile im Kopf vor – oder zeichnet sie selbst ins Heft.</div>' : ''}
-  <p class="lead">${CFG.who === 'app' ? 'Die App hat für euch gewürfelt. Schreibt die Aufgabe ins Heft. Mit „Neu würfeln“ gibt es eine andere Aufgabe.' : 'Würfelt mit den vier Würfeln. Tippt auf einen Würfel und dann auf die gewürfelte Zahl.'}</p>
+  ${S.vm === 'ohne' ? `<div class="vmtag">🙈 Diesmal <b>ohne Bilder</b> in der App: Zeichnet die Brüche selbst als <b>${SHAPES[S.shape]}</b> ins Heft.</div>`
+    : `<div class="vmtag">✏️ Darstellung diesmal: <b>${SHAPES[S.shape]}</b> – zeichnet die Brüche im Heft genauso.</div>`}
+  <p class="lead">Würfelt mit den vier Würfeln. Tippt auf einen Würfel und dann auf die gewürfelte Zahl – oder tippt unten auf „Zufällig würfeln“.</p>
   <div class="taskin">
     <div class="fcol">${dieHTML('z1')}<div class="bar"></div>${dieHTML('n1')}</div>
     <div class="plus${mi ? ' minus' : ''}${flip ? ' flip' : ''}">${mi ? '−' : '+'}</div>
@@ -451,7 +524,7 @@ function renderRoll() {
   if (mi) h += `<div class="msg minus${flip ? ' flip' : ''}"><b>Aus Plus wird Minus! ➖</b> Der erste Bruch ist größer als der zweite – deshalb wird diesmal <b>subtrahiert</b>.</div>`;
   if (c.msg) h += `<div class="msg warn">${c.msg}${c.swap ? `<br><button class="btn" data-swap="${c.swap}">Zähler und Nenner tauschen</button>` : ''}</div>`;
   h += `<div class="actions">
-    <button class="btn" id="btnRand">🎲 ${CFG.who === 'app' ? 'Neu würfeln' : 'Zufällig würfeln'}</button>
+    <button class="btn" id="btnRand">🎲 Zufällig würfeln</button>
     <button class="btn" id="btnClear">Neu eingeben</button>
     <button class="btn primary" id="btnToRes" ${c.ok ? '' : 'disabled'}>Weiter ▶</button>
   </div></div>${miniTreeHTML()}</div>`;
@@ -478,7 +551,8 @@ function origPic(z, n, p, cls) { return sqs(fracCells(z, n, p[0], p[1], p[0], p[
 function expPic(z, n, G, p, cls) { return sqs(fracCells(z, n, G.R, G.C, p[0], p[1], cls), G.R, G.C, p[0], p[1], true); }
 function emptyPic(count) {
   const size = sqSize(count);
-  return `<div class="sqs">${Array.from({ length: count }, () => `<div class="phsq" style="width:${size}px;height:${size}px">?</div>`).join('')}</div>`;
+  const sh = S.shape || 'quadrat', [w, h] = sh === 'streifen' ? [124, 36] : sh === 'zahlenstrahl' ? [146, 50] : [size, size];
+  return `<div class="sqs ${sh}">${Array.from({ length: count }, () => `<div class="phsq ${sh}" style="width:${w}px;height:${h}px;font-size:${sh === 'streifen' || sh === 'zahlenstrahl' ? 20 : 26}px">?</div>`).join('')}</div>`;
 }
 function arrowSVG(f, down) {
   const vis = f ? '' : ' style="visibility:hidden"';
@@ -561,6 +635,7 @@ function checkMid() {
     if (MID_ORDER.some(k => m[k] === '')) msgs.push('Füllt noch die leeren Kästchen aus.');
   }
   S.mbad = bad;
+  if (Object.keys(bad).length) S.mfails++;
   S.mfb = msgs.length ? { cls: Object.keys(bad).length ? 'bad' : 'warn', msg: msgs.join('<br>') } : null;
   renderMid();
 }
@@ -633,7 +708,8 @@ function renderRes() {
   if (e.right && !S.counted) { S.counted = true; STATS.r++; STATS.ok++; save(); renderHeader(); }
   const useMid = CFG.mid && S.mdone, K = useMid ? +S.mid.k : t.L;
   const blink = e.full && !S.blinked; if (blink) S.blinked = true;
-  if (e.full && !S.earned) { S.earned = true; TREE.p++; save(); renderHeader(); liveQueue(); }
+  if (e.full && !S.earned) { S.earned = true; TREE.p++; save(); renderHeader(); logRound('ok'); liveQueue(); }
+  const locked = !e.full && S.fails >= MAXF;
   const G = gridFor(t, K);
   const head = useMid
     ? `<span class="gfr">${fr(t.z1 * K / t.n1, K, { redD: 1 })}</span>${opHTML(t)}<span class="gfr">${fr(t.z2 * K / t.n2, K, { redD: 1 })}</span>`
@@ -656,13 +732,15 @@ function renderRes() {
       <div class="pic" style="grid-row:2;grid-column:5 / span 5;justify-self:start">${resPic(t, K, e.right)}</div>
     </div>`;
   let h = `<div class="panel"><p class="lead">${t.minus ? 'Subtrahiert' : 'Addiert'} die Zähler und tragt euer Ergebnis ein. Kürzt so weit wie möglich und schreibt Ergebnisse größer als 1 als gemischte Zahl.</p>
-  <div class="work"><div class="workl">${left}</div>${padHTML()}</div>`;
+  <div class="work"><div class="workl">${left}</div>${locked ? '' : padHTML()}</div>`;
   const L = e.last;
+  if (locked) h += `<div class="msg bad"><b>${MAXF} Versuche sind aufgebraucht.</b> Schaut euch jetzt den Lösungsweg an und vergleicht ihn Schritt für Schritt mit eurer Rechnung.</div>`;
+  else
   if (e.full) h += `<div class="msg good"><b>Perfekt! 🎉</b> Euer Ergebnis ist richtig${L.r.w ? ', vollständig gekürzt und als gemischte Zahl geschrieben' : ' und vollständig gekürzt'}.<br><br>🎁 Dafür bekommt ihr ein <b>Schmuckstück für euren Weihnachtsbaum</b>!</div>`;
   else if (L.right) h += `<div class="msg warn">Richtig gerechnet! 👍<br>${nextHint(L, t, true)}</div>`;
   else if (S.fb) h += `<div class="msg ${S.fb.cls}">${S.fb.msg}</div>`;
   else if (vis > 1) h += `<div class="msg warn">Richtig gerechnet! 👍<br>${nextHint(F[vis - 2], t, false)}</div>`;
-  h += `<div class="actions">
+  h += locked ? `<div class="actions"><button class="btn primary" id="btnToSol">Lösungsweg ansehen ▶</button></div></div>` : `<div class="actions">
     <button class="btn" id="btnBack">◀ Zurück</button>
     ${e.full ? '' : '<button class="btn primary" id="btnCheck">Überprüfen ✓</button>'}
     ${S.tries || e.right ? '<button class="btn" id="btnToSol">Lösungsweg ansehen ▶</button>' : ''}
@@ -682,7 +760,7 @@ function check() {
     else if (P.unecht && !P.kuerz && r.z !== R) msg = `Die Ganzen stimmen! Was bleibt übrig? ${pr.N} − ${pr.D * W} = <b>${R}</b>. Das ist der neue Zähler, der Nenner bleibt ${pr.D}.`;
     else if (P.kuerz) msg = `Das ist nicht mehr derselbe Wert. Beim Kürzen teilt ihr Zähler <b>und</b> Nenner durch dieselbe Zahl (z. B. durch ${P.g}).`;
     else msg = 'Das ist nicht mehr derselbe Wert wie im Feld davor. Rechnet noch einmal nach.';
-    S.fb = { cls: 'bad', msg }; S.rbad = i;
+    S.fails++; S.fb = { cls: 'bad', msg: msg + leftHTML() }; S.rbad = i;
     return renderRes();
   }
   const { z1, n1, z2, n2, L } = t;
@@ -703,9 +781,22 @@ function check() {
   } else msg = 'Leider noch nicht richtig. Rechnet noch einmal nach.';
   msg += '<br>Ändert euer Ergebnis – oder schaut euch den Lösungsweg an.';
   if (!S.counted) { S.counted = true; STATS.r++; save(); }
-  S.fb = { cls: 'bad', msg }; S.rbad = 0;
+  S.fails++; S.fb = { cls: 'bad', msg: msg + leftHTML() }; S.rbad = 0;
   renderHeader(); renderRes();
 }
+function leftHTML() { const n = MAXF - S.fails; return n > 0 ? `<br><span style="font-size:15px">Noch <b>${n}</b> ${n === 1 ? 'Versuch' : 'Versuche'}.</span>` : ''; }
+const resLocked = () => S.phase === 'res' && S.fails >= MAXF && !evalRes().full;
+/* Verlauf für die Lehrer-Ansicht */
+function logRound(st) {
+  if (S.logged || ORDER.some(k => S.v[k] == null)) return;
+  S.logged = true;
+  const t = task();
+  HIST.push({ ts: Math.floor(Date.now() / 1000), a: `${t.z1}/${t.n1}${t.op}${t.z2}/${t.n2}`, st, f: S.fails + S.mfails,
+    d: S.vm === 'ohne' ? 'ohne Bild' : SHAPES[S.shape].replace(/^\S+ /, '') + (S.vm === 'nur' ? ' (Bild → Aufgabe)' : ''), l: S.solSeen ? 1 : 0 });
+  while (HIST.length > 60) HIST.shift();
+  saveHist(); liveQueue();
+}
+function endRound() { if (!S.logged && (S.tries || S.mtries || S.solSeen)) logRound('x'); }
 
 /* ---------- Lösungsweg (Kärtchen wie im Legepuzzle) ---------- */
 function card1(t) {
@@ -811,22 +902,23 @@ function render() {
 /* ---------- Weihnachtsbaum ---------- */
 function treeSVG(pre, big) { return drawTree(pre, TREE.items, { big, id: big ? 'tree' : '', newLast: big && S.placed.length && S.justPlaced }); }
 function goalHTML(label, at) {
-  const n = TREE.items.length;
+  const n = ornCount(TREE.items);
   if (n >= at) return `<div class="goal done">✓ ${label}</div>`;
   return `<div class="goal"><span style="min-width:190px">${label}: noch <b>${at - n}</b></span><span class="barbg"><i style="width:${Math.round(100 * n / at)}%"></i></span></div>`;
 }
 function miniTreeHTML() {
-  const n = TREE.items.length;
+  const n = ornCount(TREE.items), g = TREE.items.length - n;
   return `<button class="minitree" id="btnTree2" aria-label="Weihnachtsbaum ansehen">${treeSVG('m', false)}
-    <span>Euer Baum: <b>${n}</b> ${n === 1 ? 'Schmuckstück' : 'Schmuckstücke'}</span>
+    <span>Euer Baum: <b>${n}</b> ${n === 1 ? 'Schmuckstück' : 'Schmuckstücke'}${g ? ` · <b>${g}</b> 🎁` : ''}</span>
     ${TREE.p > 0 ? `<span class="wait">🎁 ${TREE.p} wartet aufs Aufhängen</span>` : '<span>Jede richtige Aufgabe = 1 Schmuck</span>'}</button>`;
 }
 function renderTree() {
-  const n = TREE.items.length, p = TREE.p;
-  if (!p) S.orn = null;
+  const n = TREE.items.length, p = TREE.p, gifts = ornCount(TREE.items) >= KRIPPE_AT, LIST = gifts ? GIFTS : ORN;
+  if (!p || (S.orn && !LIST.some(o => o.id === S.orn))) S.orn = null;
   let status;
   if (S.treeMsg) status = S.treeMsg;
-  else if (p && S.orn) status = `Tippt jetzt auf den Baum, wo ${ORNBY[S.orn].n === 'Geschenk' ? 'das Geschenk liegen' : 'der Schmuck hängen'} soll.`;
+  else if (p && S.orn) status = gifts ? 'Tippt jetzt in den Schnee unter dem Baum, wo das Geschenk liegen soll.' : `Tippt jetzt auf den Baum, wo ${ORNBY[S.orn].n === 'Geschenk' ? 'das Geschenk liegen' : 'der Schmuck hängen'} soll.`;
+  else if (p && gifts) status = `Euer Baum ist fertig geschmückt! Ihr dürft <b>${p}</b> ${p === 1 ? 'Geschenk' : 'Geschenke'} unter den Baum legen. Sucht euch eins aus.`;
   else if (p) status = `Ihr dürft <b>${p}</b> ${p === 1 ? 'Schmuckstück' : 'Schmuckstücke'} aufhängen! Sucht euch etwas aus und tippt dann auf den Baum.`;
   else status = n ? 'Toll geschmückt! Löst die nächste Aufgabe richtig – dann dürft ihr wieder etwas aufhängen.' : 'Euer Baum ist noch leer. Für jede richtig gelöste Aufgabe dürft ihr ein Schmuckstück aufhängen.';
   const fromRes = S.treeFrom === 'res';
@@ -835,9 +927,10 @@ function renderTree() {
     <div class="treeside">
       <h2>🎄 Euer Weihnachtsbaum</h2>
       <p class="lead">${status}</p>
-      <div class="orns">${ORN.map(o => `<button data-orn="${o.id}" class="${S.orn === o.id ? 'on' : ''}" ${p ? '' : 'disabled'} aria-label="${o.n}" title="${o.n}">${o.ball ? ballIcon(o) : o.e}</button>`).join('')}</div>
+      <div class="orns">${LIST.map(o => `<button data-orn="${o.id}" class="${S.orn === o.id ? 'on' : ''}" ${p ? '' : 'disabled'} aria-label="${o.n}" title="${o.n}">${o.gift ? `<svg width="46" height="44" viewBox="0 0 60 50">${giftSVG(o, 30, 48)}</svg>` : o.ball ? ballIcon(o) : o.e}</button>`).join('')}</div>
       ${goalHTML('✨ Lichterkette', LIGHTS_AT)}
       ${goalHTML('⭐ Stern auf der Spitze', STAR_AT)}
+      ${goalHTML('🐑 Krippe – danach gibt es Geschenke', KRIPPE_AT)}
       <div class="actions" style="justify-content:flex-start">
         ${S.placed.length ? '<button class="btn" id="btnUndo">↶ Rückgängig</button>' : ''}
         ${fromRes ? '<button class="btn" id="btnToSol">Lösungsweg ansehen ▶</button><button class="btn primary" id="btnNew">🎲 Neue Runde</button>'
@@ -851,12 +944,17 @@ function placeOrn(ev) {
   const svg = $('#tree'), pt = svg.createSVGPoint();
   pt.x = ev.clientX; pt.y = ev.clientY;
   const q = pt.matrixTransform(svg.getScreenCTM().inverse());
-  if (!onTree(q.x, q.y)) { S.treeMsg = 'Tippt direkt auf den Baum (oder für Geschenke in den Schnee darunter).'; return renderTree(); }
-  const before = TREE.items.length;
-  TREE.items.push({ o: S.orn, x: Math.round(q.x), y: Math.round(q.y) });
+  const og = ORNBY[S.orn];
+  if (og.gift) {
+    if (!onGround(q.x, q.y)) { S.treeMsg = 'Geschenke kommen <b>unter</b> den Baum: Tippt in den Schnee.'; return renderTree(); }
+  } else if (!onTree(q.x, q.y)) { S.treeMsg = 'Tippt direkt auf den Baum (oder für Geschenke in den Schnee darunter).'; return renderTree(); }
+  const before = ornCount(TREE.items);
+  TREE.items.push({ o: S.orn, x: Math.round(q.x), y: Math.round(og.gift ? Math.min(432, q.y + og.h / 2) : q.y) });
   TREE.p--; S.placed.push(1); S.justPlaced = true;
-  const now = TREE.items.length;
-  S.treeMsg = now === LIGHTS_AT && before < LIGHTS_AT ? '✨ <b>Die Lichterkette leuchtet!</b> Weiter so!'
+  const now = ornCount(TREE.items);
+  S.treeMsg = now === KRIPPE_AT && before < KRIPPE_AT ? '🐑 <b>Die Krippe steht unter eurem Baum!</b> Euer Baum ist fertig geschmückt – ab jetzt dürft ihr <b>Geschenke</b> unter den Baum legen.'
+    : og.gift ? (TREE.p ? '🎁 Schön! Legt das nächste Geschenk dazu.' : '🎁 Schön! Löst die nächste Aufgabe, dann gibt es das nächste Geschenk.')
+    : now === LIGHTS_AT && before < LIGHTS_AT ? '✨ <b>Die Lichterkette leuchtet!</b> Weiter so!'
     : now === STAR_AT && before < STAR_AT ? '⭐ <b>Der Stern strahlt auf der Spitze!</b> Ihr seid super!'
     : TREE.p ? null : 'Schön! 🎉 Löst die nächste Aufgabe, um wieder etwas aufhängen zu dürfen.';
   save(); renderHeader(); renderTree(); S.justPlaced = false; liveQueue();
@@ -876,7 +974,7 @@ function initLive() {
   try { old = JSON.parse(localStorage.getItem('bw_live') || '{}'); } catch (e) {}
   if (k && k !== old.room) {
     /* neue Stunde: Baum und Zähler auf diesem iPad neu beginnen */
-    TREE = { items: [], p: 0 }; STATS = { r: 0, ok: 0 }; save();
+    TREE = { items: [], p: 0 }; STATS = { r: 0, ok: 0 }; save(); HIST = []; saveHist();
     LIVE.room = k; LIVE.id = rid(10); saveLive();
   } else if (old.room) Object.assign(LIVE, { room: old.room, name: old.name || '', id: old.id || rid(10), seq: old.seq || 0 });
   if (!LIVE.room) return;
@@ -902,7 +1000,7 @@ function liveDot() {
   $('#liveDot').title = { ok: 'Übertragen', wait: 'Wird gleich übertragen', err: 'Keine Verbindung – wird erneut versucht', off: '' }[LIVE.st];
 }
 function liveSnap() {
-  return JSON.stringify({ v: 1, id: LIVE.id, n: LIVE.name, s: ++LIVE.seq, ts: Math.floor(Date.now() / 1000), ok: TREE.items.length + TREE.p, t: STATS.r, p: TREE.p, i: TREE.items.slice(0, 150).map(it => [it.o, it.x, it.y]) });
+  return JSON.stringify({ v: 1, id: LIVE.id, n: LIVE.name, s: ++LIVE.seq, ts: Math.floor(Date.now() / 1000), ok: TREE.items.length + TREE.p, t: STATS.r, p: TREE.p, i: TREE.items.slice(0, 150).map(it => [it.o, it.x, it.y]), h: HIST.slice(-40).map(e => [e.ts, e.a, e.st, e.f, e.d, e.l]) });
 }
 /* Änderungen kurz sammeln und dann senden */
 function liveQueue(delay = 3000) {
@@ -923,15 +1021,17 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 /* ---------- Bedienung ---------- */
 function resetMid() { S.mid = { k: '', a: '', b: '' }; S.msel = 'k'; S.mfb = null; S.mtries = 0; S.mbad = {}; S.glow = {}; S.mdone = false; }
 function newRound() {
+  endRound();
   S.phase = 'roll'; S.v = { z1: null, n1: null, z2: null, n2: null }; S.sel = 'z1';
   clearWork(); S.rsel = 'z0'; S.cards = 1;
-  S.vm = pickVm();
+  S.vm = pickVm(); S.shape = pickShape();
   if (appRolls()) randomRoll();
   render(); scrollTo(0, 0);
 }
 function clearWork() {
   resetMid(); S.res = emptyRes(); S.fb = null; S.rbad = false; S.blinked = false; S.tries = 0; S.counted = false; S.earned = false;
   S.guess = emptyGuess(); S.gsel = 'z1'; S.gbad = {}; S.gfb = null;
+  S.fails = 0; S.mfails = 0; S.solSeen = false; S.logged = false;
 }
 function randomRoll() {
   const r = () => 1 + Math.floor(Math.random() * CFG.max);
@@ -950,7 +1050,7 @@ document.addEventListener('click', e => {
   if (d.g) { S.gsel = d.g; return renderRoll(); }
   if (d.opt) {
     CFG[d.opt] = d.opt === 'max' ? +d.val : d.val; save();
-    if (appRolls()) { clearWork(); randomRoll(); }
+    if (appRolls()) { endRound(); clearWork(); randomRoll(); }
     else ORDER.forEach(k => { if (S.v[k] > CFG.max) S.v[k] = null; });
     return renderRoll();
   }
@@ -969,6 +1069,7 @@ document.addEventListener('click', e => {
     return renderRoll();
   }
   if (d.swap) { const i = d.swap, z = S.v['z' + i]; S.v['z' + i] = S.v['n' + i]; S.v['n' + i] = z; return renderRoll(); }
+  if ((d.slot || d.dig) && resLocked()) return;
   if (d.slot) { S[store()[1]] = d.slot; return render(); }
   if (d.dig) {
     const [obj, selk, o] = store(), k = S[selk], vb = S.phase === 'res' ? evalRes().vis : 0;
@@ -987,7 +1088,7 @@ document.addEventListener('click', e => {
   if (d.orn) { S.orn = d.orn; S.treeMsg = null; return renderTree(); }
   if (d.open) { S.cards = Math.max(S.cards, +d.open); return renderSol(); }
   switch (el.id) {
-    case 'btnRand': clearWork(); randomRoll(); return renderRoll();
+    case 'btnRand': endRound(); clearWork(); randomRoll(); return renderRoll();
     case 'btnCheckPic': return checkPic();
     case 'btnClear': return newRound();
     case 'btnToRes': if (checkDice().ok && (S.vm !== 'nur' || picOk())) { S.phase = CFG.mid ? 'mid' : 'res'; render(); } return;
@@ -995,7 +1096,7 @@ document.addEventListener('click', e => {
     case 'btnMidToRes': S.phase = 'res'; return render();
     case 'btnBack': S.phase = S.phase === 'res' && CFG.mid ? 'mid' : 'roll'; return render();
     case 'btnCheck': return check();
-    case 'btnToSol': S.solFrom = S.phase; S.phase = 'sol'; render(); return scrollTo(0, 0);
+    case 'btnToSol': S.solSeen = true; S.solFrom = S.phase; S.phase = 'sol'; render(); return scrollTo(0, 0);
     case 'btnBackRes': S.phase = S.solFrom || 'res'; if (S.phase === 'tree') S.placed = []; return render();
     case 'btnNextCard': S.cards = Math.min(4, S.cards + 1); return renderSol();
     case 'btnNew': return newRound();
@@ -1017,9 +1118,10 @@ function renderColors() {
 }
 function openSet() {
   renderColors();
-  $('#optVis').value = CFG.vis; $('#optMid').checked = CFG.mid; $('#optMinus').checked = CFG.minus;
+  $('#optVis').value = CFG.vis; $('#optShape').value = CFG.shape; $('#optMid').checked = CFG.mid; $('#optMinus').checked = CFG.minus;
   $('#dlg').showModal();
 }
+$('#optShape').onchange = e => { CFG.shape = e.target.value; save(); if (S.phase === 'roll') { S.shape = pickShape(); renderRoll(); } };
 $('#optVis').onchange = e => { CFG.vis = e.target.value; save(); if (S.phase === 'roll') newRound(); };
 $('#optMid').onchange = e => { CFG.mid = e.target.checked; save(); };
 $('#optMinus').onchange = e => { CFG.minus = e.target.checked; save(); };

@@ -50,6 +50,17 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
 .ov .bigqr svg{height:min(72vh,86vw);width:auto;display:block}
 .ov .bigtree svg{height:min(70vh,80vw);width:auto;display:block}
 .ov h2{margin:0;font-size:28px}
+.ovw{display:flex;gap:22px;align-items:flex-start;justify-content:center;max-width:94vw}
+@media (max-width:900px){.ovw{flex-wrap:wrap}}
+.ovw .bigtree svg{height:min(56vh,34vw)}
+.hist{max-height:64vh;overflow:auto;min-width:min(460px,90vw);text-align:left}
+.hist h3{margin:0 0 6px;font-size:19px}
+.hist .hs{font-size:15px;color:var(--muted);margin-bottom:8px}
+.hist table{border-collapse:collapse;width:100%;font-size:15px}
+.hist td,.hist th{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+.hist th{text-align:left;font-size:13px;color:var(--muted);position:sticky;top:0;background:#fff}
+.hist .ta{font-weight:700;white-space:nowrap}
+.hist tr.x td{background:#fef2f2}
 .bulb{animation:twinkle 1.6s ease-in-out infinite}
 @keyframes twinkle{0%,100%{opacity:1}50%{opacity:.35}}
 .topstar{filter:drop-shadow(0 0 6px rgba(255,200,0,.9))}
@@ -151,9 +162,9 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
 </section>
 <div id="ovl"></div>
 
-<script src="baum.js"></script>
-<script src="mqtt.js"></script>
-<script src="markt.js"></script>
+<script src="baum.js?v=20261217"></script>
+<script src="mqtt.js?v=20261217"></script>
+<script src="markt.js?v=20261217"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -326,7 +337,9 @@ function take(msg, time) {
   if (old && old.s >= (+d.s || 0)) { return false; }
   const items = Array.isArray(d.i) ? d.i.filter(a => Array.isArray(a) && ORNBY[a[0]] && isFinite(a[1]) && isFinite(a[2]))
     .slice(0, 150).map(a => ({ o: a[0], x: Math.max(0, Math.min(400, +a[1])), y: Math.max(0, Math.min(440, +a[2])) })) : [];
-  KIDS[d.id] = { n: String(d.n || '?').slice(0, 30), s: +d.s || 0, ok: Math.max(0, +d.ok || 0), t: Math.max(0, +d.t || 0), p: Math.max(0, +d.p || 0), items, time: isFinite(d.ts) && d.ts > 0 ? Math.min(+d.ts, Date.now() / 1000) : (time || Date.now() / 1000) };
+  const h = Array.isArray(d.h) ? d.h.filter(a => Array.isArray(a) && isFinite(a[0]) && typeof a[1] === 'string' && (a[2] === 'ok' || a[2] === 'x')).slice(-60)
+    .map(a => ({ ts: +a[0], a: a[1].slice(0, 20), st: a[2], f: Math.max(0, Math.min(99, +a[3] || 0)), d: String(a[4] || '').slice(0, 40), l: !!a[5] })) : [];
+  KIDS[d.id] = { h, n: String(d.n || '?').slice(0, 30), s: +d.s || 0, ok: Math.max(0, +d.ok || 0), t: Math.max(0, +d.t || 0), p: Math.max(0, +d.p || 0), items, time: isFinite(d.ts) && d.ts > 0 ? Math.min(+d.ts, Date.now() / 1000) : (time || Date.now() / 1000) };
   return true;
 }
 let CLIS = [], rt = null;
@@ -362,12 +375,24 @@ function render() {
     <div class="ago">${ago(k.time)}</div>
   </div>`).join('');
 }
+/* Verlauf einer Gruppe: welche Aufgaben, wie gelöst, mit welcher Darstellung */
+function histHTML(k) {
+  const h = (k.h || []).slice().reverse();
+  if (!h.length) return `<div class="hist"><h3>📋 Verlauf</h3><div class="hs">Noch keine Aufgabe abgeschlossen.</div></div>`;
+  const ok = h.filter(e => e.st === 'ok').length, first = h.filter(e => e.st === 'ok' && !e.f).length;
+  const tm = ts => new Date(ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const res = e => e.st === 'ok' ? (e.f ? `✅ richtig nach ${e.f} ${e.f === 1 ? 'Fehlversuch' : 'Fehlversuchen'}` : '✅ gleich richtig')
+    : `❌ nicht gelöst${e.f ? ` (${e.f} ${e.f === 1 ? 'Fehlversuch' : 'Fehlversuche'})` : ''}${e.l ? ' · 👀 Lösungsweg angesehen' : ''}`;
+  return `<div class="hist"><h3>📋 Verlauf</h3><div class="hs">${ok} von ${h.length} Aufgaben gelöst, davon ${first} gleich beim ersten Versuch.</div>
+  <table><tr><th>Zeit</th><th>Aufgabe</th><th>Ergebnis</th><th>Darstellung</th></tr>
+  ${h.map(e => `<tr class="${e.st}"><td>${tm(e.ts)}</td><td class="ta">${esc(e.a)}</td><td>${res(e)}</td><td>${esc(e.d)}</td></tr>`).join('')}</table></div>`;
+}
 function overlay(html) { $('#ovl').innerHTML = html ? `<div class="ov" id="ov"><div class="card">${html}<button class="btn" id="ovClose">Schließen</button></div></div>` : ''; }
 document.addEventListener('click', e => {
   const h = e.target.closest('[data-hide]');
   if (h) { const k = KIDS[h.dataset.hide]; if (confirm(`„${k ? k.n : ''}“ aus der Übersicht ausblenden?`)) { HIDE[h.dataset.hide] = 1; saveKids(); render(); } return; }
   const c = e.target.closest('[data-kid]');
-  if (c) { const k = KIDS[c.dataset.kid]; return overlay(`<h2 class="kidname">${esc(k.n)}</h2><div class="bigtree">${drawTree('big', k.items, { big: false })}</div><div style="font-size:20px"><b>${k.ok}</b> Aufgaben gelöst</div>`); }
+  if (c) { const k = KIDS[c.dataset.kid]; return overlay(`<h2 class="kidname">${esc(k.n)}</h2><div class="ovw"><div><div class="bigtree">${drawTree('big', k.items, { big: false })}</div><div style="font-size:20px;text-align:center"><b>${k.ok}</b> Aufgaben gelöst</div></div>${histHTML(k)}</div>`); }
   if (e.target.id === 'ov' || e.target.id === 'ovClose') return overlay('');
   if (e.target.id === 'btnNames') { NAMES = !NAMES; try { localStorage.setItem('bw_teacher_names', NAMES ? '1' : '0'); } catch (e2) {} return applyView(); }
   if (e.target.id === 'btnView') { VIEW = VIEW === 'market' ? 'cards' : 'market'; try { localStorage.setItem('bw_teacher_view', VIEW); } catch (e2) {} return applyView(); }
