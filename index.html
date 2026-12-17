@@ -467,9 +467,30 @@ function dieHTML(key, big = true) {
   const lab = typeof d.l === 'function' ? d.l() : d.l;
   return `<button class="die${key[0] === 'z' ? ' top' : ''}${d.light() ? ' light' : ''}${v == null ? ' empty' : ''}${S.phase === 'roll' && S.sel === key ? ' sel' : ''}${S.anim && S.phase === 'roll' ? ' rolling' : ''}" data-die="${key}" style="background:${d.c()}" aria-label="${lab}">${v == null ? '?' : v}<small>${lab}</small></button>`;
 }
+/* Vorgaben der Lehrkraft (kommen live über die Lehrer-Ansicht) */
+let TCFG = null;
+function applyTcfg(t, live) {
+  if (!t || t.tc !== 1) return;
+  const lv = ['leicht', 'mittel', 'schwer'].filter(l => Array.isArray(t.lv) && t.lv.includes(l));
+  TCFG = { max: [6, 10].includes(t.max) ? t.max : 0, lv: lv.length ? lv : ['leicht', 'mittel', 'schwer'] };
+  try { localStorage.setItem('bw_tcfg', JSON.stringify(Object.assign({ room: LIVE.room }, TCFG, { tc: 1 }))); } catch (e) {}
+  const oldMax = CFG.max, oldLvl = CFG.lvl;
+  if (TCFG.max) CFG.max = TCFG.max;
+  if (!TCFG.lv.includes(CFG.lvl)) CFG.lvl = TCFG.lv[0];
+  save();
+  if (!live || S.phase !== 'roll') return;
+  const changed = oldMax !== CFG.max || oldLvl !== CFG.lvl;
+  if (changed && appRolls() && ORDER.every(k => S.guess[k] == null)) { clearWork(); randomRoll(); }
+  else ORDER.forEach(k => { if (S.v[k] > CFG.max) S.v[k] = null; });
+  renderRoll();
+}
 function optsHTML() {
+  const lock = TCFG ? ' title="Von der Lehrkraft festgelegt"' : '';
   const seg = (key, list) => `<span class="og">${list.map(([v, l]) => `<button data-opt="${key}" data-val="${v}" class="${String(CFG[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</span>`;
-  return `<div class="opts">${seg('max', [[6, 'Würfel 1–6'], [10, 'Würfel 1–10']])}${seg('lvl', [['leicht', 'leicht'], ['mittel', 'mittel'], ['schwer', 'schwer']])}</div>`;
+  const maxSeg = TCFG && TCFG.max ? `<span class="og"${lock}><button class="on" disabled>🔒 Würfel 1–${TCFG.max}</button></span>` : seg('max', [[6, 'Würfel 1–6'], [10, 'Würfel 1–10']]);
+  const lv = TCFG ? TCFG.lv : ['leicht', 'mittel', 'schwer'];
+  const lvSeg = lv.length === 1 ? `<span class="og"${lock}><button class="on" disabled>🔒 ${lv[0]}</button></span>` : seg('lvl', lv.map(l => [l, l]));
+  return `<div class="opts">${maxSeg}${lvSeg}</div>`;
 }
 const padNums = () => `<div class="pad${CFG.max === 6 ? ' p6' : ''}">${Array.from({ length: CFG.max }, (_, i) => `<button data-num="${i + 1}">${i + 1}</button>`).join('')}</div>`;
 /* Bild-Aufgabe: Bilder sind gegeben, die Kinder schreiben die Aufgabe dazu */
@@ -986,6 +1007,8 @@ function initLive() {
     LIVE.room = k; LIVE.id = rid(10); saveLive();
   } else if (old.room) Object.assign(LIVE, { room: old.room, name: old.name || '', id: old.id || rid(10), seq: old.seq || 0 });
   if (!LIVE.room) return;
+  try { const t = JSON.parse(localStorage.getItem('bw_tcfg') || 'null'); if (t && t.room === LIVE.room) applyTcfg(t, false); } catch (e) {}
+  liveClient();
   $('#btnName').hidden = false;
   $('#privHint').textContent = 'Euer Name und euer Baum werden für die Lehrer-Ansicht über einen öffentlichen Nachrichten-Server (shiftr.io bzw. HiveMQ) übertragen. Alles andere bleibt auf diesem iPad.';
   liveDot();
@@ -1011,6 +1034,15 @@ function liveSnap() {
   return JSON.stringify({ v: 1, id: LIVE.id, n: LIVE.name, s: ++LIVE.seq, ts: Math.floor(Date.now() / 1000), ok: TREE.items.length + TREE.p, t: STATS.r, p: TREE.p, i: TREE.items.slice(0, 150).map(it => [it.o, it.x, it.y]), h: HIST.slice(-40).map(e => [e.ts, e.a, e.st, e.f, e.d, e.l]) });
 }
 /* Änderungen kurz sammeln und dann senden */
+/* eine Verbindung: sendet den eigenen Stand, empfängt die Vorgaben der Lehrkraft */
+function liveClient() {
+  if (LIVE.cli || !LIVE.room) return;
+  LIVE.cli = mqttClient({
+    subscribe: [MQTT_TOPIC(LIVE.room) + '/cfg'],
+    onState: st => { LIVE.st = st === 'ok' ? 'ok' : 'err'; liveDot(); }, /* beim Verbinden wird Wartendes sofort nachgeschickt */
+    onMessage: (topic, text) => { let t; try { t = JSON.parse(text); } catch (e) { return; } applyTcfg(t, true); }
+  });
+}
 function liveQueue(delay = 3000) {
   if (!LIVE.room || !LIVE.name) return;
   clearTimeout(LIVE.timer); LIVE.st = 'wait'; liveDot();
@@ -1018,7 +1050,7 @@ function liveQueue(delay = 3000) {
 }
 async function liveSend(keep) {
   clearTimeout(LIVE.timer); LIVE.timer = null;
-  if (!LIVE.cli) LIVE.cli = mqttClient({ onState: st => { LIVE.st = st === 'ok' ? 'ok' : 'err'; liveDot(); } }); /* beim Verbinden wird Wartendes sofort nachgeschickt */
+  liveClient();
   /* „retained“: der Server hebt den letzten Stand auf, die Lehrer-Ansicht bekommt ihn auch später noch */
   const sent = LIVE.cli.publish(MQTT_TOPIC(LIVE.room) + '/' + LIVE.id, liveSnap(), true);
   LIVE.st = sent ? 'ok' : 'wait';

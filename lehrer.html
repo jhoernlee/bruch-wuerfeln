@@ -53,6 +53,17 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
 .ovw{display:flex;gap:22px;align-items:flex-start;justify-content:center;max-width:94vw}
 @media (max-width:900px){.ovw{flex-wrap:wrap}}
 .ovw .bigtree svg{height:min(56vh,34vw)}
+.tset{text-align:left;border-top:1px solid var(--border);margin-top:12px;padding-top:10px}
+.tset h3{margin:0 0 8px;font-size:17px}
+.trow{display:flex;flex-direction:column;gap:5px;margin-bottom:10px;font-size:14px}
+.trow>span{color:var(--muted);font-weight:600}
+.tseg{display:flex;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.tseg button{flex:1;border:none;background:var(--panel2);padding:7px 4px;font-size:14px;font-weight:600}
+.tseg button+button{border-left:1px solid var(--border)}
+.tseg button.on{background:#1b6b3d;color:#fff}
+.tchk{display:flex;gap:6px}
+.tchk label{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--border);border-radius:10px;padding:7px 4px;font-weight:600;background:var(--panel2)}
+.tchk label.on{background:#e3f1e8;border-color:#1b6b3d}
 .hist{max-height:64vh;overflow:auto;min-width:min(460px,90vw);text-align:left}
 .hist h3{margin:0 0 6px;font-size:19px}
 .hist .hs{font-size:15px;color:var(--muted);margin-bottom:8px}
@@ -136,6 +147,11 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
     <div class="qr" id="qr"></div>
     <div class="url" id="url"></div>
     <div class="sum"><div><b id="cntKids">0</b><span>Gruppen</span></div><div><b id="cntOk">0</b><span>Aufgaben gelöst</span></div></div>
+    <div class="tset"><h3>⚙︎ Vorgaben für die Stunde</h3>
+      <div class="trow"><span>Würfel</span><div class="tseg" id="tMax"><button data-tmax="0">Kinder wählen</button><button data-tmax="6">1–6</button><button data-tmax="10">1–10</button></div></div>
+      <div class="trow"><span>Wählbare Schwierigkeiten</span><div class="tchk" id="tLv"></div></div>
+      <div class="hint" style="font-size:13px">Gilt sofort für alle verbundenen iPads.</div>
+    </div>
     <p class="hint">Mit der Kamera-App scannen, Namen eingeben, loslegen. Jede vollständig richtige Aufgabe ergibt ein Schmuckstück. Antippen einer Karte zeigt den Baum groß.</p>
   </div>
   <div class="grid" id="grid"></div>
@@ -283,14 +299,14 @@ try { ROOM = localStorage.getItem('bw_teacher_room'); } catch (e) {}
 if (!ROOM || !/^[a-z0-9]{8,32}$/.test(ROOM)) newRoom(false);
 function newRoom(reload = true) {
   /* alte Stunde: gespeicherte Stände auf dem Server löschen (leere „retained“-Nachricht) */
-  const oldRoom = ROOM, oldIds = Object.keys(KIDS);
+  const oldRoom = ROOM, oldIds = Object.keys(KIDS).concat(['cfg']);
   if (reload && oldRoom && typeof CLIS !== 'undefined') CLIS.forEach(c => oldIds.forEach(id => c.publish(MQTT_TOPIC(oldRoom) + '/' + id, '', true)));
   ROOM = rid(16); KIDS = {}; HIDE = {};
   try {
     localStorage.setItem('bw_teacher_room', ROOM); localStorage.removeItem('bw_teacher_kids'); localStorage.removeItem('bw_teacher_hide');
     const m = JSON.parse(localStorage.getItem('bw_market') || '{}'); m.mood = 0; m.stage = 0; m.paused = false; localStorage.setItem('bw_market', JSON.stringify(m));
   } catch (e) {}
-  if (reload) setTimeout(() => location.reload(), oldIds.length ? 1200 : 0);
+  if (reload) setTimeout(() => location.reload(), 1200);
 }
 try { KIDS = JSON.parse(localStorage.getItem('bw_teacher_kids') || '{}'); HIDE = JSON.parse(localStorage.getItem('bw_teacher_hide') || '{}'); } catch (e) {}
 const saveKids = () => { try { localStorage.setItem('bw_teacher_kids', JSON.stringify(KIDS)); localStorage.setItem('bw_teacher_hide', JSON.stringify(HIDE)); } catch (e) {} };
@@ -388,7 +404,27 @@ function histHTML(k) {
   ${h.map(e => `<tr class="${e.st}"><td>${tm(e.ts)}</td><td class="ta">${esc(e.a)}</td><td>${res(e)}</td><td>${esc(e.d)}</td></tr>`).join('')}</table></div>`;
 }
 function overlay(html) { $('#ovl').innerHTML = html ? `<div class="ov" id="ov"><div class="card">${html}<button class="btn" id="ovClose">Schließen</button></div></div>` : ''; }
+/* ================= Vorgaben für die Stunde (Würfel, Schwierigkeiten) ================= */
+const LVLS = ['leicht', 'mittel', 'schwer'];
+let TC = { max: 0, lv: LVLS.slice() };
+try { const t = JSON.parse(localStorage.getItem('bw_teacher_cfg') || 'null'); if (t && [0, 6, 10].includes(t.max) && Array.isArray(t.lv)) { const lv = LVLS.filter(l => t.lv.includes(l)); if (lv.length) TC = { max: t.max, lv }; } } catch (e) {}
+function publishTC() {
+  try { localStorage.setItem('bw_teacher_cfg', JSON.stringify(TC)); } catch (e) {}
+  CLIS.forEach(c => c.publish(MQTT_TOPIC(ROOM) + '/cfg', JSON.stringify({ tc: 1, max: TC.max, lv: TC.lv }), true));
+}
+function renderTC() {
+  document.querySelectorAll('[data-tmax]').forEach(b => b.classList.toggle('on', +b.dataset.tmax === TC.max));
+  $('#tLv').innerHTML = LVLS.map(l => `<label class="${TC.lv.includes(l) ? 'on' : ''}"><input type="checkbox" data-tlv="${l}" ${TC.lv.includes(l) ? 'checked' : ''}> ${l}</label>`).join('');
+}
+document.addEventListener('change', e => {
+  const l = e.target.dataset && e.target.dataset.tlv;
+  if (!l) return;
+  const lv = LVLS.filter(x => x === l ? e.target.checked : TC.lv.includes(x));
+  if (!lv.length) { alert('Mindestens eine Schwierigkeit muss wählbar bleiben.'); return renderTC(); }
+  TC.lv = lv; renderTC(); publishTC();
+});
 document.addEventListener('click', e => {
+  if (e.target.dataset && e.target.dataset.tmax != null) { TC.max = +e.target.dataset.tmax; renderTC(); publishTC(); return; }
   const h = e.target.closest('[data-hide]');
   if (h) { const k = KIDS[h.dataset.hide]; if (confirm(`„${k ? k.n : ''}“ aus der Übersicht ausblenden?`)) { HIDE[h.dataset.hide] = 1; saveKids(); render(); } return; }
   const c = e.target.closest('[data-kid]');
@@ -420,6 +456,7 @@ mkInit();
 applyView();
 render();
 connect();
+renderTC(); publishTC();
 setInterval(render, 30000);
 </script>
 </body>
