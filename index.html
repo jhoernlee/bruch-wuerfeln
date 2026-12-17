@@ -256,7 +256,7 @@ main{position:relative;z-index:1}
   <div style="font-size:17px">Farbe des Würfels für <b>Nenner 2</b>:</div>
   <div class="colors" id="colors"></div>
   <label style="display:block">Bilder (Darstellungen):<br><select id="optVis" style="font-size:17px;padding:6px;margin-top:4px;max-width:100%">
-    <option value="mix">gemischt – zufällig mit Bild, ohne Bild oder Bild-Aufgabe</option>
+    <option value="mix">gemischt – zur Hälfte Bild-Aufgaben, sonst Würfeln mit oder ohne Bilder</option>
     <option value="mit">immer mit Bildern</option>
     <option value="ohne">immer ohne Bilder</option>
     <option value="nur">immer Bild-Aufgabe (Aufgabe zum Bild aufschreiben)</option></select></label>
@@ -314,7 +314,8 @@ const emptyRes = () => { const o = {}; for (let i = 0; i < NF; i++) o['w' + i] =
 const S = { phase: 'roll', v: { z1: null, n1: null, z2: null, n2: null }, sel: 'z1', res: emptyRes(), rsel: 'z0', mid: { k: '', a: '', b: '' }, msel: 'k', mfb: null, mtries: 0, mbad: {}, glow: {}, rbad: false, blinked: false, mdone: false, fb: null, tries: 0, counted: false, cards: 1, earned: false, orn: null, placed: [], treeMsg: null, treeFrom: 'roll' };
 const ORDER = ['z1', 'n1', 'z2', 'n2'];
 /* Darstellung dieser Runde: mit Bildern, ohne Bilder oder Bild-Aufgabe („nur“) */
-function pickVm() { const o = ['mit', 'ohne', 'nur']; return CFG.vis === 'mix' ? o[Math.floor(Math.random() * 3)] : CFG.vis; }
+/* gemischt: zur Hälfte Bild-Aufgabe, sonst Würfel-Aufgabe (je zur Hälfte mit bzw. ohne Bilder) */
+function pickVm() { if (CFG.vis !== 'mix') return CFG.vis; return Math.random() < .5 ? 'nur' : Math.random() < .5 ? 'mit' : 'ohne'; }
 function pickShape() { const o = Object.keys(SHAPES); return CFG.shape === 'mix' ? o[Math.floor(Math.random() * o.length)] : CFG.shape; }
 const appRolls = () => S.vm === 'nur';
 const emptyGuess = () => ({ z1: null, n1: null, z2: null, n2: null });
