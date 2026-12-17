@@ -307,6 +307,14 @@ const MAXF = 4; /* so viele Fehlversuche beim Ergebnis, danach nur noch Lösungs
 let HIST = [];
 try { HIST = JSON.parse(localStorage.getItem('bw_hist') || '[]'); if (!Array.isArray(HIST)) HIST = []; } catch (e) {}
 const saveHist = () => { try { localStorage.setItem('bw_hist', JSON.stringify(HIST)); } catch (e) {} };
+/* Zeitmessung: t0 = Start der Sitzung, t1 = Zeitpunkt der letzten gelösten Aufgabe (Sekunden) */
+const nowS = () => Math.floor(Date.now() / 1000);
+if (!(STATS.t0 > 0) || nowS() - STATS.t0 > 8 * 3600) { STATS.t0 = nowS(); STATS.t1 = 0; } /* nach 8 Std. gilt es als neue Sitzung */
+/* Dauer in Sekunden → „18 Min“, „1 Std 05 Min“ */
+function dur(s) {
+  const m = Math.floor(Math.max(0, s) / 60);
+  return m < 1 ? 'unter 1 Min' : m < 60 ? `${m} Min` : `${Math.floor(m / 60)} Std ${String(m % 60).padStart(2, '0')} Min`;
+}
 const save = () => { try { localStorage.setItem('bw_cfg', JSON.stringify(CFG)); localStorage.setItem('bw_stats', JSON.stringify(STATS)); localStorage.setItem('bw_tree', JSON.stringify(TREE)); } catch (e) {} };
 
 const NF = 3; /* höchstens 3 Ergebnis-Felder hintereinander */
@@ -460,7 +468,7 @@ function renderHeader() {
   $('#tcnt').textContent = TREE.items.length;
   const ob = $('#btnTree').querySelector('.badge'); if (ob) ob.remove();
   if (TREE.p > 0) $('#btnTree').insertAdjacentHTML('beforeend', `<span class="badge">+${TREE.p}</span>`);
-  $('#stats').innerHTML = STATS.r ? `Aufgaben: <b>${STATS.r}</b><br>gleich richtig: <b>${STATS.ok}</b>` : '';
+  $('#stats').innerHTML = STATS.r ? `Aufgaben: <b>${STATS.r}</b><br>gleich richtig: <b>${STATS.ok}</b>${STATS.t1 ? `<br><span style="white-space:nowrap" title="Zeit vom Start bis zur letzten gelösten Aufgabe">⏱ letzte Lösung: <b>${dur(STATS.t1 - STATS.t0)}</b></span>` : ''}` : '';
 }
 function dieHTML(key, big = true) {
   const d = DIE[key], v = S.v[key];
@@ -823,6 +831,7 @@ function logRound(st) {
   HIST.push({ ts: Math.floor(Date.now() / 1000), a: `${t.z1}/${t.n1}${t.op}${t.z2}/${t.n2}`, st, f: S.fails + S.mfails,
     d: S.vm === 'ohne' ? 'ohne Bild' : SHAPES[S.shape].replace(/^\S+ /, '') + (S.vm === 'nur' ? ' (Bild → Aufgabe)' : ''), l: S.solSeen ? 1 : 0 });
   while (HIST.length > 60) HIST.shift();
+  if (st === 'ok') { STATS.t1 = nowS(); save(); renderHeader(); }
   saveHist(); liveQueue();
 }
 function endRound() { if (!S.logged && (S.tries || S.mtries || S.solSeen)) logRound('x'); }
@@ -1003,7 +1012,7 @@ function initLive() {
   try { old = JSON.parse(localStorage.getItem('bw_live') || '{}'); } catch (e) {}
   if (k && k !== old.room) {
     /* neue Stunde: Baum und Zähler auf diesem iPad neu beginnen */
-    TREE = { items: [], p: 0 }; STATS = { r: 0, ok: 0 }; save(); HIST = []; saveHist();
+    TREE = { items: [], p: 0 }; STATS = { r: 0, ok: 0, t0: nowS(), t1: 0 }; save(); HIST = []; saveHist();
     LIVE.room = k; LIVE.id = rid(10); saveLive();
   } else if (old.room) Object.assign(LIVE, { room: old.room, name: old.name || '', id: old.id || rid(10), seq: old.seq || 0 });
   if (!LIVE.room) return;
@@ -1031,7 +1040,7 @@ function liveDot() {
   $('#liveDot').title = { ok: 'Übertragen', wait: 'Wird gleich übertragen', err: 'Keine Verbindung – wird erneut versucht', off: '' }[LIVE.st];
 }
 function liveSnap() {
-  return JSON.stringify({ v: 1, id: LIVE.id, n: LIVE.name, s: ++LIVE.seq, ts: Math.floor(Date.now() / 1000), ok: TREE.items.length + TREE.p, t: STATS.r, p: TREE.p, i: TREE.items.slice(0, 150).map(it => [it.o, it.x, it.y]), h: HIST.slice(-40).map(e => [e.ts, e.a, e.st, e.f, e.d, e.l]) });
+  return JSON.stringify({ v: 1, id: LIVE.id, n: LIVE.name, s: ++LIVE.seq, ts: Math.floor(Date.now() / 1000), ok: TREE.items.length + TREE.p, t: STATS.r, t0: STATS.t0, t1: STATS.t1 || 0, p: TREE.p, i: TREE.items.slice(0, 150).map(it => [it.o, it.x, it.y]), h: HIST.slice(-40).map(e => [e.ts, e.a, e.st, e.f, e.d, e.l]) });
 }
 /* Änderungen kurz sammeln und dann senden */
 /* eine Verbindung: sendet den eigenen Stand, empfängt die Vorgaben der Lehrkraft */
@@ -1147,7 +1156,7 @@ document.addEventListener('click', e => {
     case 'btnUndo': if (S.placed.length) { S.placed.pop(); TREE.items.pop(); TREE.p++; S.treeMsg = null; save(); renderHeader(); liveQueue(); } return renderTree();
     case 'btnTreeReset': if (confirm('Wirklich den ganzen Baum abschmücken? Aller Schmuck wird entfernt.')) { TREE = { items: [], p: 0 }; save(); renderHeader(); liveQueue(2000); } return;
     case 'btnClose': $('#dlg').close(); return render();
-    case 'btnReset': STATS = { r: 0, ok: 0 }; save(); liveQueue(); return renderHeader();
+    case 'btnReset': STATS = { r: 0, ok: 0, t0: nowS(), t1: 0 }; save(); liveQueue(); return renderHeader();
     case 'btnName': return askName();
     case 'btnNameOk': return setName();
   }

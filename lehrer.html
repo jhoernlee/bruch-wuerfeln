@@ -40,6 +40,7 @@ main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;max-widt
 .kid .tr svg{width:100%;height:auto;display:block}
 .kid .num{font-size:15px}
 .kid .num b{font-size:22px;color:var(--ok)}
+.kid .dur{font-size:13px;color:#1b4f8a;font-weight:600}
 .kid .ago{font-size:12px;color:var(--muted)}
 .kid .wait{font-size:13px;background:#fff4d6;border:1px solid #f1c75b;border-radius:999px;padding:1px 8px}
 .kid .x{position:absolute;top:6px;right:6px;border:none;background:none;color:#aab0bd;font-size:16px;width:28px;height:28px;border-radius:8px}
@@ -355,7 +356,8 @@ function take(msg, time) {
     .slice(0, 150).map(a => ({ o: a[0], x: Math.max(0, Math.min(400, +a[1])), y: Math.max(0, Math.min(440, +a[2])) })) : [];
   const h = Array.isArray(d.h) ? d.h.filter(a => Array.isArray(a) && isFinite(a[0]) && typeof a[1] === 'string' && (a[2] === 'ok' || a[2] === 'x')).slice(-60)
     .map(a => ({ ts: +a[0], a: a[1].slice(0, 20), st: a[2], f: Math.max(0, Math.min(99, +a[3] || 0)), d: String(a[4] || '').slice(0, 40), l: !!a[5] })) : [];
-  KIDS[d.id] = { h, n: String(d.n || '?').slice(0, 30), s: +d.s || 0, ok: Math.max(0, +d.ok || 0), t: Math.max(0, +d.t || 0), p: Math.max(0, +d.p || 0), items, time: isFinite(d.ts) && d.ts > 0 ? Math.min(+d.ts, Date.now() / 1000) : (time || Date.now() / 1000) };
+  const t0 = isFinite(d.t0) && d.t0 > 0 ? +d.t0 : 0, t1 = isFinite(d.t1) && d.t1 >= t0 && t0 ? +d.t1 : 0;
+  KIDS[d.id] = { t0, t1, h, n: String(d.n || '?').slice(0, 30), s: +d.s || 0, ok: Math.max(0, +d.ok || 0), t: Math.max(0, +d.t || 0), p: Math.max(0, +d.p || 0), items, time: isFinite(d.ts) && d.ts > 0 ? Math.min(+d.ts, Date.now() / 1000) : (time || Date.now() / 1000) };
   return true;
 }
 let CLIS = [], rt = null;
@@ -370,6 +372,12 @@ function connect() {
 function setLive(c, t) { $('#dot').className = c; $('#liveTxt').textContent = t; }
 
 /* ================= Anzeige ================= */
+/* Dauer in Sekunden → „18 Min“, „1 Std 05 Min“ */
+function dur(s) {
+  const m = Math.floor(Math.max(0, s) / 60);
+  return m < 1 ? 'unter 1 Min' : m < 60 ? `${m} Min` : `${Math.floor(m / 60)} Std ${String(m % 60).padStart(2, '0')} Min`;
+}
+const hm = ts => new Date(ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 function ago(t) {
   const s = Math.max(0, Date.now() / 1000 - t);
   return s < 60 ? 'gerade eben' : s < 3600 ? `vor ${Math.floor(s / 60)} Min.` : `vor ${Math.floor(s / 3600)} Std.`;
@@ -388,6 +396,7 @@ function render() {
     <div class="tr">${drawTree('k' + id, k.items)}</div>
     <div class="num"><b>${k.ok}</b> ${k.ok === 1 ? 'Aufgabe' : 'Aufgaben'} gelöst</div>
     ${k.p ? `<div class="wait">🎁 ${k.p} noch nicht aufgehängt</div>` : ''}
+    ${k.t1 ? `<div class="dur" title="Zeit vom Start der Sitzung (${hm(k.t0)}) bis zur letzten gelösten Aufgabe (${hm(k.t1)})">⏱ letzte Lösung nach ${dur(k.t1 - k.t0)}</div>` : ''}
     <div class="ago">${ago(k.time)}</div>
   </div>`).join('');
 }
@@ -399,7 +408,7 @@ function histHTML(k) {
   const tm = ts => new Date(ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   const res = e => e.st === 'ok' ? (e.f ? `✅ richtig nach ${e.f} ${e.f === 1 ? 'Fehlversuch' : 'Fehlversuchen'}` : '✅ gleich richtig')
     : `❌ nicht gelöst${e.f ? ` (${e.f} ${e.f === 1 ? 'Fehlversuch' : 'Fehlversuche'})` : ''}${e.l ? ' · 👀 Lösungsweg angesehen' : ''}`;
-  return `<div class="hist"><h3>📋 Verlauf</h3><div class="hs">${ok} von ${h.length} Aufgaben gelöst, davon ${first} gleich beim ersten Versuch.</div>
+  return `<div class="hist"><h3>📋 Verlauf</h3><div class="hs">${ok} von ${h.length} Aufgaben gelöst, davon ${first} gleich beim ersten Versuch.${k.t0 ? `<br>⏱ Start: ${hm(k.t0)} Uhr${k.t1 ? ` · letzte gelöste Aufgabe: ${hm(k.t1)} Uhr · Dauer: <b>${dur(k.t1 - k.t0)}</b>` : ' · noch keine Aufgabe gelöst'}` : ''}</div>
   <table><tr><th>Zeit</th><th>Aufgabe</th><th>Ergebnis</th><th>Darstellung</th></tr>
   ${h.map(e => `<tr class="${e.st}"><td>${tm(e.ts)}</td><td class="ta">${esc(e.a)}</td><td>${res(e)}</td><td>${esc(e.d)}</td></tr>`).join('')}</table></div>`;
 }
